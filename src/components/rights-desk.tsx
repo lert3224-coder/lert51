@@ -71,6 +71,28 @@ export function RightsDesk() {
   const [rightsPin, setRightsPin] = useState("");
   const [rightsError, setRightsError] = useState("");
   const pendingOlder = useRef<WorkRow[]>([]);
+  const cloudEnabledRef = useRef(false);
+  const cloudVersionRef = useRef(0);
+  const savingCloudRef = useRef(false);
+
+  async function pushToCloud(rows: WorkRow[]): Promise<boolean> {
+    try {
+      const res = await fetch("/api/ledger", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ rows }),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { ok?: boolean; version?: number };
+      if (data.ok && typeof data.version === "number") {
+        cloudVersionRef.current = data.version;
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
 
   function openFirst(rows: WorkRow[]) {
     const ready = applyJournal(rows.map(normalizeRow));
@@ -118,8 +140,12 @@ export function RightsDesk() {
 
   useEffect(() => {
     let gone = false;
+    const LEDGER_SIG_KEY = "lert51_ledger_sig";
+    const readSig = (res: Response) =>
+      res.headers.get("etag") ?? res.headers.get("last-modified") ?? res.headers.get("content-length") ?? "";
+
     async function pullRest(base: WorkRow[]) {
-      const response = await fetch("/ledger-rest.json");
+      const response = await fetch("/ledger-rest.json", { cache: "no-store" });
       if (!response.ok || gone) return;
       const extra = ((await response.json()) as WorkRow[]).map(normalizeRow).filter((row) => !yearAtMost(row, 2567));
       const rank = (yy: string) => (/^\d{2}$/.test(yy) ? 100 - Number(yy) : 9);
@@ -139,13 +165,36 @@ export function RightsDesk() {
       noteBaseline(merged);
       await saveLedger(merged);
     }
+
+    async function fetchAndApplyFresh(expectedSig?: string) {
+      const response = await fetch("/ledger-now.json", { cache: "no-store" });
+      if (!response.ok) throw new Error("ledger");
+      const sig = readSig(response) || expectedSig || "";
+      const now = withoutOldYears(((await response.json()) as WorkRow[]).map(normalizeRow)).rows;
+      if (gone) return;
+      openFirst(now);
+      if (expectedSig !== undefined) {
+        await saveLedger(now, true);
+      } else {
+        await seedLedger(now);
+      }
+      if (sig) localStorage.setItem(LEDGER_SIG_KEY, sig);
+      markOldYearsDrop();
+      await pullRest(now);
+      if (!gone && expectedSig !== undefined) {
+        setNotice("อัปเดตฐานข้อมูลใหม่จากเซิร์ฟเวอร์แล้ว");
+      }
+    }
+
     (async () => {
+      let localRows: WorkRow[] = [];
       try {
         const cached = await loadLedger();
         if (gone) return;
         if (cached?.length) {
           const dropped = withoutOldYears(cached);
           const ready = openFirst(dropped.rows);
+          localRows = ready;
           if (dropped.removed) {
             const ok = await saveLedger(dropped.rows, true);
             if (ok) markOldYearsDrop();
@@ -155,24 +204,95 @@ export function RightsDesk() {
           }
           const hasOlder = ready.some((row) => row.yy === "63" || row.yy === "64" || row.yy === "65" || row.yy === "66" || row.yy === "67");
           if (!hasOlder) await pullRest(dropped.rows);
-          return;
+
+          try {
+            const head = await fetch("/ledger-now.json", { method: "HEAD", cache: "no-store" });
+            if (head.ok && !gone) {
+              const sig = readSig(head);
+              const prevSig = localStorage.getItem(LEDGER_SIG_KEY);
+              if (sig && sig !== prevSig) {
+                await fetchAndApplyFresh(sig);
+              }
+            }
+          } catch {
+            // Keep cached data when offline or HEAD check fails.
+          }
+        } else {
+          await fetchAndApplyFresh();
+          const seeded = await loadLedger();
+          if (seeded?.length) localRows = seeded;
         }
-        const response = await fetch("/ledger-now.json");
-        if (!response.ok) throw new Error("ledger");
-        const now = withoutOldYears(((await response.json()) as WorkRow[]).map(normalizeRow)).rows;
-        if (gone) return;
-        openFirst(now);
-        await seedLedger(now);
-        markOldYearsDrop();
-        await pullRest(now);
       } catch {
         if (gone) return;
         stampLedger([]);
         setLedger([]);
       }
+
+      if (gone) return;
+      try {
+        const res = await fetch("/api/ledger", { cache: "no-store" });
+        if (!res.ok || gone) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          empty?: boolean;
+          version?: number;
+          rows?: WorkRow[];
+        };
+        if (!data.ok || gone) return;
+        cloudEnabledRef.current = true;
+        if (data.empty) {
+          if (localRows.length) {
+            await pushToCloud(localRows);
+          }
+          return;
+        }
+        if (Array.isArray(data.rows) && typeof data.version === "number") {
+          const cloudRows = withoutOldYears(data.rows.map(normalizeRow)).rows;
+          cloudVersionRef.current = data.version;
+          await saveLedger(cloudRows, true);
+          if (!gone) openFirst(cloudRows);
+        }
+      } catch {
+        // Cloud DB not configured or unreachable; stay in local mode.
+      }
     })();
+
+    const pollTimer = window.setInterval(async () => {
+      if (gone || !cloudEnabledRef.current || savingCloudRef.current) return;
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/api/ledger?version=${cloudVersionRef.current}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || gone) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          unchanged?: boolean;
+          version?: number;
+          rows?: WorkRow[];
+        };
+        if (!data.ok || data.unchanged || gone) return;
+        if (
+          Array.isArray(data.rows) &&
+          typeof data.version === "number" &&
+          data.version !== cloudVersionRef.current
+        ) {
+          const fresh = withoutOldYears(data.rows.map(normalizeRow)).rows;
+          cloudVersionRef.current = data.version;
+          await saveLedger(fresh, true);
+          if (!gone) {
+            openFirst(fresh);
+            setNotice("ซิงก์ข้อมูลล่าสุดจากระบบกลางแล้ว");
+          }
+        }
+      } catch {
+        // Ignore transient polling errors.
+      }
+    }, 5000);
+
     return () => {
       gone = true;
+      window.clearInterval(pollTimer);
     };
   }, []);
 
@@ -369,6 +489,14 @@ export function RightsDesk() {
                 setLedger(next);
                 const ok = await saveLedger(next);
                 if (!ok) setNotice("บันทึกไม่ลงเครื่อง ลองอีกครั้ง");
+                if (cloudEnabledRef.current) {
+                  savingCloudRef.current = true;
+                  const cloudOk = await pushToCloud(next);
+                  savingCloudRef.current = false;
+                  if (!cloudOk) {
+                    setNotice("บันทึกลงเครื่องแล้ว แต่ซิงก์ขึ้นระบบกลางไม่สำเร็จ");
+                  }
+                }
                 return ok;
               }}
             />
