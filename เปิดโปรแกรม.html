@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>เปิดบันทึกทดสอบวัสดุ</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f4f7f6;
+      color: #14211e;
+      font-family: Sarabun, "Segoe UI", sans-serif;
+    }
+    main {
+      width: min(28rem, calc(100% - 2rem));
+      background: #fff;
+      border: 1px solid #d5e0dc;
+      border-radius: 16px;
+      padding: 1.5rem;
+    }
+    .bar { height: 6px; background: #0c5c4c; margin: -1.5rem -1.5rem 1.25rem; border-radius: 16px 16px 0 0; }
+    h1 { font-size: 1.35rem; margin: 0; }
+    p { color: #4d615b; line-height: 1.5; }
+    a, button {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 0.75rem;
+      min-height: 2.75rem;
+      border-radius: 10px;
+      border: 0;
+      background: #0c5c4c;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+      line-height: 2.75rem;
+      cursor: pointer;
+    }
+    #note { min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="bar"></div>
+    <h1>บันทึกทดสอบวัสดุ</h1>
+    <p>สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+    <p id="note">กำลังเปิดโปรแกรม…</p>
+    <a id="open" href="http://localhost:8080/">เปิดโปรแกรม</a>
+  </main>
+  <script>
+    const target = "http://localhost:8080/";
+    const note = document.getElementById("note");
+    fetch(target, { mode: "no-cors" })
+      .then(function () {
+        location.replace(target);
+      })
+      .catch(function () {
+        note.textContent = "โปรแกรมยังไม่ทำงาน ดับเบิลคลิกไฟล์ เปิดโปรแกรม.bat ก่อน แล้วกลับมากดเปิดโปรแกรม";
+      });
+  </script>
+</body>
+</html>
