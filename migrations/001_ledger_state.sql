@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS ledger_state (
+  id TEXT PRIMARY KEY,
+  rows_json JSONB NOT NULL,
+  version BIGINT NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
