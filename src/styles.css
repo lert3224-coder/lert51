@@ -1,0 +1,136 @@
+@import url("https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Sarabun", "Noto Sans Thai", ui-sans-serif, sans-serif;
+  --color-bg: #f3f0e8;
+  --color-surface: #fffcf6;
+  --color-ink: #1c1915;
+  --color-muted: #5e584e;
+  --color-line: #e3d9c8;
+  --color-primary: #0c5c4c;
+  --color-primary-fg: #f4fbf8;
+  --color-accent: #8a3d12;
+  --color-accent-fg: #fff7f1;
+  --color-danger: #9f1239;
+  --color-danger-bg: #fde8ee;
+  --color-ok-bg: #e5f4ef;
+  --color-tick-bg: #e7f3ee;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-ink);
+  }
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+@keyframes press-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+.press-due {
+  color: #9f1239;
+  animation: press-blink 0.9s steps(1, end) infinite;
+}
+
+@keyframes row-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes detail-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.row-rise {
+  animation: row-rise 0.38s ease both;
+}
+
+.detail-rise {
+  animation: detail-rise 0.22s ease;
+}
+
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+  #print-root {
+    display: block !important;
+    width: 100%;
+    color: #1c1915;
+    font-family: Sarabun, "Noto Sans Thai", sans-serif;
+  }
+  #print-root h1 {
+    margin: 0 0 8px;
+    font-size: 16px;
+  }
+  #print-root table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9px;
+  }
+  #print-root th,
+  #print-root td {
+    border: 1px solid #333;
+    padding: 3px 4px;
+    vertical-align: top;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  #print-root thead {
+    display: table-header-group;
+  }
+  #print-root th {
+    background: #e7f3ee;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #print-root .mid {
+    text-align: center;
+  }
+}
