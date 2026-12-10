@@ -1,0 +1,885 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  MENUS,
+  PERMISSIONS,
+  ROLES,
+  allows,
+  clearLock,
+  inspect,
+  isManager,
+  lockMinutesLeft,
+  managerCount,
+  noteFailure,
+  roleById,
+  seedDB,
+  type CheckResult,
+  type OverrideEffect,
+  type PermissionCode,
+  type RightsDB,
+  type RoleId,
+  type UserAccount,
+} from "@/lib/rights/model";
+import { hashPin, makeSalt, pinShapeOk } from "@/lib/rights/pin";
+import { WorkPages, ledgerStats } from "@/components/work-pages";
+import { normalizeRow, yearAtMost, type WorkRow } from "@/lib/work/model";
+import { applyJournal, backupLedger, loadLedger, markOldYearsDrop, noteBaseline, oldYearsDropDone, recoveryDrillDue, saveLedger, seedLedger, stampLedger, testRecovery, withoutOldYears } from "@/lib/work/store";
+
+const DB_KEY = "boon-rights-db-v1";
+const SESSION_KEY = "boon-rights-session";
+const UNLOCK_KEY = "boon-rights-unlocked";
+const ADMIN_PIN = "3224";
+const PIN_RESET_KEY = "boon-rights-pins-cleared";
+
+function loadDB(): RightsDB {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (!raw) {
+      localStorage.setItem(PIN_RESET_KEY, "1");
+      return seedDB();
+    }
+    const parsed = JSON.parse(raw) as RightsDB;
+    if (!parsed.users?.length) return seedDB();
+    if (localStorage.getItem(PIN_RESET_KEY) === "1") return parsed;
+    const cleared: RightsDB = {
+      ...parsed,
+      users: parsed.users.map((user) => ({ ...user, pinSalt: "", pinHash: "" })),
+      lockouts: {},
+    };
+    localStorage.setItem(DB_KEY, JSON.stringify(cleared));
+    localStorage.setItem(PIN_RESET_KEY, "1");
+    return cleared;
+  } catch {
+    return seedDB();
+  }
+}
+
+function saveDB(db: RightsDB) {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+}
+
+export function RightsDesk() {
+  const [db, setDb] = useState<RightsDB>(seedDB);
+  const [sessionId, setSessionId] = useState<string | null>(() => seedDB().users.find((user) => user.active)?.id ?? null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [gateUserId, setGateUserId] = useState<string>("u-boon");
+  const [gatePin, setGatePin] = useState("");
+  const [gateError, setGateError] = useState("");
+  const [menu, setMenu] = useState("fill");
+  const [switching, setSwitching] = useState(false);
+  const [switchId, setSwitchId] = useState<string | null>(null);
+  const [switchPin, setSwitchPin] = useState("");
+  const [switchError, setSwitchError] = useState("");
+  const [trace, setTrace] = useState<CheckResult | null>(null);
+  const [notice, setNotice] = useState("");
+  const [ledger, setLedger] = useState<WorkRow[] | null>(null);
+  const [rightsOpen, setRightsOpen] = useState(false);
+  const [rightsPin, setRightsPin] = useState("");
+  const [rightsError, setRightsError] = useState("");
+  const pendingOlder = useRef<WorkRow[]>([]);
+
+  function openFirst(rows: WorkRow[]) {
+    const ready = applyJournal(rows.map(normalizeRow));
+    const rank = (yy: string) => (yy === "69" ? 0 : yy === "68" ? 1 : /^\d{2}$/.test(yy) ? 100 - Number(yy) : 9);
+    const byYear = (a: WorkRow, b: WorkRow) => rank(a.yy) - rank(b.yy);
+    const first = ready.filter((row) => row.yy === "69" || row.yy === "68").sort(byYear);
+    const older = ready.filter((row) => row.yy !== "68" && row.yy !== "69").sort(byYear);
+    pendingOlder.current = older;
+    const shown = first.length ? first : ready;
+    stampLedger(shown);
+    setLedger(shown);
+    void backupLedger(ready).then(() => {
+      if (recoveryDrillDue()) void testRecovery();
+    });
+    window.setTimeout(() => noteBaseline(shown), 0);
+    if (!older.length || !first.length) return ready;
+    window.setTimeout(() => {
+      const waiting = pendingOlder.current;
+      pendingOlder.current = [];
+      if (!waiting.length) return;
+      let next: WorkRow[] | null = null;
+      setLedger((current) => {
+        const base = current ?? shown;
+        const have = new Set(base.map((row) => row.id));
+        const add = waiting.filter((row) => !have.has(row.id));
+        next = add.length ? [...base, ...add] : base;
+        return next;
+      });
+      if (next) {
+        stampLedger(next);
+        noteBaseline(next);
+      }
+    }, 0);
+    return ready;
+  }
+
+  useEffect(() => {
+    const next = loadDB();
+    setDb(next);
+    const savedId = sessionStorage.getItem(SESSION_KEY);
+    const id =
+      (savedId && next.users.find((user) => user.id === savedId && user.active)?.id) ??
+      next.users.find((user) => user.id === "u-boon" && user.active)?.id ??
+      next.users.find((user) => user.active)?.id ??
+      null;
+    if (id) {
+      sessionStorage.setItem(SESSION_KEY, id);
+      setGateUserId(id);
+    }
+    setSessionId(id);
+    setUnlocked(sessionStorage.getItem(UNLOCK_KEY) === "1" && Boolean(id));
+    setMenu("fill");
+  }, []);
+
+  useEffect(() => {
+    let gone = false;
+    async function pullRest(base: WorkRow[]) {
+      const response = await fetch("/ledger-rest.json");
+      if (!response.ok || gone) return;
+      const extra = ((await response.json()) as WorkRow[]).map(normalizeRow).filter((row) => !yearAtMost(row, 2567));
+      const rank = (yy: string) => (/^\d{2}$/.test(yy) ? 100 - Number(yy) : 9);
+      const waiting = extra.filter((row) => !base.some((item) => item.id === row.id)).sort((a, b) => rank(a.yy) - rank(b.yy));
+      if (!waiting.length || gone) return;
+      pendingOlder.current = [];
+      let merged: WorkRow[] | null = null;
+      setLedger((current) => {
+        const rows = current ?? base;
+        const have = new Set(rows.map((row) => row.id));
+        const add = waiting.filter((row) => !have.has(row.id));
+        merged = add.length ? [...rows, ...add] : rows;
+        return merged;
+      });
+      if (!merged) return;
+      stampLedger(merged);
+      noteBaseline(merged);
+      await saveLedger(merged);
+    }
+    (async () => {
+      try {
+        const cached = await loadLedger();
+        if (gone) return;
+        if (cached?.length) {
+          const dropped = withoutOldYears(cached);
+          const ready = openFirst(dropped.rows);
+          if (dropped.removed) {
+            const ok = await saveLedger(dropped.rows, true);
+            if (ok) markOldYearsDrop();
+            if (!gone && ok) setNotice(`ลบข้อมูลปี 2567 ลงไปแล้ว ${dropped.removed.toLocaleString("th-TH")} รายการ`);
+          } else {
+            markOldYearsDrop();
+          }
+          const hasOlder = ready.some((row) => row.yy === "63" || row.yy === "64" || row.yy === "65" || row.yy === "66" || row.yy === "67");
+          if (!hasOlder) await pullRest(dropped.rows);
+          return;
+        }
+        const response = await fetch("/ledger-now.json");
+        if (!response.ok) throw new Error("ledger");
+        const now = withoutOldYears(((await response.json()) as WorkRow[]).map(normalizeRow)).rows;
+        if (gone) return;
+        openFirst(now);
+        await seedLedger(now);
+        markOldYearsDrop();
+        await pullRest(now);
+      } catch {
+        if (gone) return;
+        stampLedger([]);
+        setLedger([]);
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  function commit(next: RightsDB, userId = sessionId) {
+    saveDB(next);
+    setDb(next);
+    if (userId) sessionStorage.setItem(SESSION_KEY, userId);
+  }
+
+  const user = db.users.find((item) => item.id === sessionId) ?? null;
+  const legacyOnce = useRef(false);
+  if (!legacyOnce.current && ledger?.some((row) => yearAtMost(row, 2567)) && !oldYearsDropDone()) {
+    legacyOnce.current = true;
+    const dropped = withoutOldYears(ledger);
+    pendingOlder.current = pendingOlder.current.filter((row) => !yearAtMost(row, 2567));
+    setLedger(dropped.rows);
+    void saveLedger(dropped.rows, true).then((ok) => {
+      if (!ok) return;
+      markOldYearsDrop();
+      setNotice(`ลบข้อมูลปี 2567 ลงไปแล้ว ${dropped.removed.toLocaleString("th-TH")} รายการ`);
+    });
+  }
+
+  function enterAs(id: string) {
+    sessionStorage.setItem(SESSION_KEY, id);
+    setSessionId(id);
+    setSwitching(false);
+    setSwitchId(null);
+    setSwitchPin("");
+    setSwitchError("");
+    setTrace(null);
+    setNotice("");
+    setRightsOpen(false);
+    setRightsPin("");
+    setRightsError("");
+  }
+
+  async function confirmSwitch(event: FormEvent) {
+    event.preventDefault();
+    const target = db.users.find((item) => item.id === switchId && item.active);
+    if (!target) return;
+    if (!target.pinHash || !target.pinSalt) {
+      setSwitchError("คนนี้ยังไม่ได้ตั้งรหัส");
+      return;
+    }
+    const lock = db.lockouts[target.id];
+    const wait = lockMinutesLeft(lock);
+    if (wait > 0) {
+      setSwitchError(`รหัสผิดหลายครั้ง รอ ${wait.toLocaleString("th-TH")} นาที`);
+      return;
+    }
+    const hash = await hashPin(switchPin.trim(), target.pinSalt);
+    if (hash !== target.pinHash) {
+      const nextLock = noteFailure(lock);
+      commit({ ...db, lockouts: { ...db.lockouts, [target.id]: nextLock } });
+      setSwitchPin("");
+      setSwitchError(nextLock.until ? "รหัสผิดหลายครั้ง ล็อก 5 นาที" : "รหัสไม่ถูกต้อง");
+      return;
+    }
+    commit({ ...db, lockouts: { ...db.lockouts, [target.id]: clearLock() } }, target.id);
+    enterAs(target.id);
+  }
+
+  function openRights(event: FormEvent) {
+    event.preventDefault();
+    if (rightsPin.trim() !== ADMIN_PIN) {
+      setRightsError("รหัสผ่านไม่ถูกต้อง");
+      setRightsOpen(false);
+      return;
+    }
+    setRightsError("");
+    setRightsPin("");
+    setRightsOpen(true);
+  }
+
+  function lockProgram() {
+    sessionStorage.removeItem(UNLOCK_KEY);
+    setUnlocked(false);
+    setGatePin("");
+    setGateError("");
+    setGateUserId(sessionId ?? db.users.find((item) => item.active)?.id ?? "u-boon");
+  }
+
+  async function unlockProgram(event: FormEvent) {
+    event.preventDefault();
+    const activeUsers = db.users.filter((item) => item.active);
+    const target = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0];
+    if (!target) {
+      setGateError("ยังไม่มีผู้ใช้ที่ใช้งานได้");
+      return;
+    }
+    const lock = db.lockouts[target.id];
+    const wait = lockMinutesLeft(lock);
+    if (wait > 0) {
+      setGateError(`รหัสผิดหลายครั้ง รอ ${wait.toLocaleString("th-TH")} นาที`);
+      return;
+    }
+    const pin = gatePin.trim();
+    const ok =
+      target.pinHash && target.pinSalt
+        ? (await hashPin(pin, target.pinSalt)) === target.pinHash
+        : pin === ADMIN_PIN;
+    if (!ok) {
+      const nextLock = noteFailure(lock);
+      commit({ ...db, lockouts: { ...db.lockouts, [target.id]: nextLock } });
+      setGatePin("");
+      setGateError(nextLock.until ? "รหัสผิดหลายครั้ง ล็อก 5 นาที" : "รหัสไม่ถูกต้อง");
+      return;
+    }
+    commit({ ...db, lockouts: { ...db.lockouts, [target.id]: clearLock() } }, target.id);
+    sessionStorage.setItem(UNLOCK_KEY, "1");
+    setUnlocked(true);
+    setGatePin("");
+    setGateError("");
+    enterAs(target.id);
+  }
+
+  const counts = useMemo(() => ledgerStats(ledger), [ledger]);
+
+  if (!unlocked) {
+    const activeUsers = db.users.filter((item) => item.active);
+    const selectedGateUser = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0] ?? null;
+    return (
+      <div className="min-h-screen bg-bg text-ink">
+        <div className="h-1.5 bg-primary" />
+        <main className="mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-md flex-col justify-center px-4 py-10">
+          <section className="rounded-xl border border-line bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Mark />
+              <div>
+                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                <p className="text-xs text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม</p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm text-muted">กรุณาใส่รหัสผ่านก่อนเข้าใช้งานโปรแกรม</p>
+            <form onSubmit={(event) => void unlockProgram(event)} className="mt-4 flex flex-col gap-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">ผู้ใช้งาน</span>
+                <select
+                  value={selectedGateUser?.id ?? ""}
+                  onChange={(event) => {
+                    setGateUserId(event.target.value);
+                    setGateError("");
+                  }}
+                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                >
+                  {activeUsers.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {roleById(item.roleId)?.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">รหัสผ่าน (PIN)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  value={gatePin}
+                  onChange={(event) => {
+                    setGatePin(event.target.value.replace(/\D/g, "").slice(0, 8));
+                    setGateError("");
+                  }}
+                  placeholder="ใส่รหัสผ่าน 4–8 หลัก"
+                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              {gateError ? <p className="text-sm text-danger">{gateError}</p> : null}
+              <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">
+                เข้าสู่โปรแกรม
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <p className="px-4 py-10 text-center text-sm text-muted">ยังไม่มีผู้ใช้ที่ใช้งานได้</p>;
+  }
+
+  const openMenus = MENUS.filter((item) => allows(user, item.requires));
+  const current = openMenus.some((item) => item.id === menu) ? menu : (openMenus[0]?.id ?? "none");
+
+  return (
+    <div className="min-h-screen bg-bg text-ink">
+      <div className="h-1.5 bg-primary" />
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-3 md:px-6">
+          <div className="flex flex-col items-center justify-between gap-3 text-center md:flex-row md:text-left">
+            <div className="flex flex-col items-center gap-2.5 md:flex-row">
+              <Mark />
+              <div>
+                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                <p className="text-xs text-muted md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+              </div>
+            </div>
+            <div className="flex flex-col items-center gap-1.5 md:items-end">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+                <span className="font-semibold">{user.name}</span>
+                <span className="text-muted">· {roleById(user.roleId)?.label}</span>
+                <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold" aria-expanded={switching}>
+                  สลับผู้ใช้
+                </button>
+                <button type="button" onClick={lockProgram} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-muted hover:text-ink">
+                  ล็อกหน้าจอ
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+                <span>ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
+                <span aria-hidden="true">·</span>
+                <span>Lab ถัดไป {counts.next ?? "…"}</span>
+                <span aria-hidden="true">·</span>
+                <span>Field ถัดไป {counts.nextField ?? "…"}</span>
+                <span className="hidden sm:inline" aria-hidden="true">·</span>
+                <span className="hidden sm:inline">ใช้ออฟไลน์ได้</span>
+              </div>
+            </div>
+          </div>
+          {switching ? (
+            <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 pt-1">
+              <div className="flex flex-wrap justify-center gap-2">
+                {db.users.filter((item) => item.active).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={item.id === switchId || (item.id === user.id && !switchId)}
+                    onClick={() => {
+                      if (item.id === user.id) {
+                        setSwitching(false);
+                        setSwitchId(null);
+                        return;
+                      }
+                      setSwitchId(item.id);
+                      setSwitchPin("");
+                      setSwitchError("");
+                    }}
+                    className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${item.id === user.id ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface"}`}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+              {switchId ? (
+                <form onSubmit={(event) => void confirmSwitch(event)} className="flex w-full max-w-xs flex-col gap-2">
+                  <label className="block text-left">
+                    <span className="mb-1.5 block text-sm font-semibold">รหัสของ {db.users.find((item) => item.id === switchId)?.name}</span>
+                    <input value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="off" className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary" />
+                  </label>
+                  {switchError ? <p className="text-sm text-danger">{switchError}</p> : null}
+                  <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">ยืนยันสลับผู้ใช้</button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 pb-3 md:px-6">
+          {openMenus.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={current === item.id}
+              onClick={() => {
+                setMenu(item.id);
+                setTrace(inspect(user, item.requires, `เปิดเมนู${item.label}`));
+                setNotice("");
+                if (item.id === "rights") {
+                  setRightsOpen(false);
+                  setRightsPin("");
+                  setRightsError("");
+                }
+              }}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
+            >
+              <span>{item.label}</span>
+              {item.id === "lab" && counts.duePress > 0 ? (
+                <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${current === item.id ? "bg-white/20 text-primary-fg" : "bg-danger-bg text-danger"}`}>
+                  {counts.duePress.toLocaleString("th-TH")}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <div className={`mx-auto grid w-full max-w-6xl gap-4 px-4 py-4 md:px-6 md:py-6 ${current === "rights" && rightsOpen ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]" : ""}`}>
+        <div className="flex min-w-0 flex-col gap-4">
+          {notice && current !== "rights" ? <p className="rounded-lg bg-tick-bg px-3 py-2 text-sm">{notice}</p> : null}
+          {current === "rights" ? null : (
+            <WorkPages
+              page={current}
+              rows={ledger}
+              userName={user.name}
+              testers={db.users.filter((item) => item.active && allows(item, ["record.create"])).map((item) => item.name)}
+              onJump={setMenu}
+              guard={(action, codes) => {
+                const result = inspect(user, codes, action);
+                setTrace(result);
+                setNotice(result.allowed ? "" : "ทำไม่ได้ ไม่มีสิทธิ์");
+                return result.allowed;
+              }}
+              canDelete={allows(user, ["record.delete"])}
+              onChange={async (rows) => {
+                const waiting = pendingOlder.current;
+                pendingOlder.current = [];
+                const have = new Set(rows.map((row) => row.id));
+                const next = waiting.length ? [...rows, ...waiting.filter((row) => !have.has(row.id))] : rows;
+                setLedger(next);
+                const ok = await saveLedger(next);
+                if (!ok) setNotice("บันทึกไม่ลงเครื่อง ลองอีกครั้ง");
+                return ok;
+              }}
+            />
+          )}
+          {current === "rights" && !rightsOpen ? (
+            <section className="rounded-xl border border-line bg-surface p-4 md:p-5">
+              <h2 className="text-xl font-semibold">สิทธิ์ผู้ใช้งาน</h2>
+              <p className="mt-1 text-sm text-muted">ผู้ดูแลระบบใส่รหัสผ่านก่อนจัดการ</p>
+              <form onSubmit={openRights} className="mt-4 flex max-w-xs flex-col gap-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-semibold">รหัสผ่าน</span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={rightsPin}
+                    onChange={(event) => {
+                      setRightsPin(event.target.value);
+                      setRightsError("");
+                    }}
+                    className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {rightsError ? <p className="text-sm text-danger">{rightsError}</p> : null}
+                <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">เข้าจัดการ</button>
+              </form>
+            </section>
+          ) : null}
+          {current === "rights" && rightsOpen ? (
+            <RightsPane
+              db={db}
+              actor={user}
+              onReject={(result, message) => {
+                setTrace(result);
+                setNotice(message);
+              }}
+              onChange={(next, result, message) => {
+                commit(next);
+                setTrace(result);
+                setNotice(message);
+              }}
+            />
+          ) : null}
+          {current === "none" ? (
+            <p className="rounded-xl border border-line bg-surface px-4 py-10 text-center text-sm text-muted">
+              ผู้ใช้นี้ยังไม่ได้รับสิทธิ์เปิดเมนูใดเลย
+            </p>
+          ) : null}
+        </div>
+        {current === "rights" && rightsOpen ? <TraceCard trace={trace} notice={notice} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function RightsPane({
+  db,
+  actor,
+  onChange,
+  onReject,
+}: {
+  db: RightsDB;
+  actor: UserAccount;
+  onChange: (next: RightsDB, result: CheckResult, message: string) => void;
+  onReject: (result: CheckResult, message: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState(actor.id);
+  const [name, setName] = useState("");
+  const [nextPin, setNextPin] = useState("");
+  const [againPin, setAgainPin] = useState("");
+  const [askDelete, setAskDelete] = useState(false);
+  const selected = db.users.find((user) => user.id === selectedId) ?? db.users[0];
+
+  function guard(nextUsers: UserAccount[], action: string) {
+    const gate = inspect(actor, ["rights.manage"], action);
+    if (!gate.allowed) {
+      onReject(gate, "ทำไม่ได้ ไม่มีสิทธิ์จัดการ");
+      return null;
+    }
+    if (managerCount(nextUsers) < 1) {
+      onReject(gate, "ต้องมีผู้จัดการสิทธิ์อย่างน้อย 1 คน");
+      return null;
+    }
+    return gate;
+  }
+
+  function apply(nextUsers: UserAccount[], action: string, message: string) {
+    const gate = guard(nextUsers, action);
+    if (!gate) return;
+    onChange({ ...db, users: nextUsers }, gate, message);
+  }
+
+  if (!selected) return null;
+
+  return (
+    <section className="rounded-xl border border-line bg-surface p-4 md:p-5">
+      <h2 className="text-xl font-semibold">ตรวจสิทธิ์แบบละเอียด</h2>
+      <p className="mt-1 text-sm text-muted">ผลที่ใช้จริงมาจากบทบาท แล้วบวกการให้เพิ่ม และหักการตัดออก ทีละสิทธิ์</p>
+      <label className="mt-4 block">
+        <span className="mb-1.5 block text-sm font-semibold">ผู้ใช้</span>
+        <select
+          value={selected.id}
+          onChange={(event) => {
+            setSelectedId(event.target.value);
+            setAskDelete(false);
+          }}
+          className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm"
+        >
+          {db.users.map((user) => (
+            <option key={user.id} value={user.id}>
+              {user.name}
+              {user.active ? "" : " · ระงับ"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="mt-3 block">
+        <span className="mb-1.5 block text-sm font-semibold">บทบาท</span>
+        <select
+          value={selected.roleId}
+          onChange={(event) => {
+            const roleId = event.target.value as RoleId;
+            apply(
+              db.users.map((user) => (user.id === selected.id ? { ...user, roleId } : user)),
+              `กำหนดบทบาท${roleById(roleId)?.label} ให้${selected.name}`,
+              `กำหนดบทบาทให้${selected.name} แล้ว`,
+            );
+          }}
+          className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm"
+        >
+          {ROLES.map((role) => (
+            <option key={role.id} value={role.id}>
+              {role.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-line text-muted">
+              <th className="py-2 pr-3 font-semibold">สิทธิ์</th>
+              <th className="py-2 pr-3 font-semibold">จากบทบาท</th>
+              <th className="py-2 pr-3 font-semibold">การทับ</th>
+              <th className="py-2 font-semibold">ผล</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PERMISSIONS.map((item) => {
+              const row = inspect(selected, [item.code], item.label).rows[0]!;
+              return (
+                <tr key={item.code} className="border-b border-line">
+                  <td className="py-2 pr-3">
+                    <span className="font-semibold">{item.label}</span>
+                    <span className="mt-0.5 block text-muted">{row.because}</span>
+                  </td>
+                  <td className="py-2 pr-3">{row.fromRole ? "ให้" : "ไม่ให้"}</td>
+                  <td className="py-2 pr-3">
+                    <select
+                      aria-label={`การทับ${item.label}`}
+                      value={selected.overrides[item.code] ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value as OverrideEffect | "";
+                        const overrides = { ...selected.overrides };
+                        if (!value) delete overrides[item.code];
+                        else overrides[item.code] = value;
+                        apply(
+                          db.users.map((user) => (user.id === selected.id ? { ...user, overrides } : user)),
+                          `ปรับ${item.label} ของ${selected.name}`,
+                          `ปรับ ${item.label} แล้ว`,
+                        );
+                      }}
+                      className="min-h-11 rounded-lg border border-line bg-bg px-2"
+                    >
+                      <option value="">ตามบทบาท</option>
+                      <option value="grant">ให้เพิ่ม</option>
+                      <option value="revoke">ตัดออก</option>
+                    </select>
+                  </td>
+                  <td className={`py-2 font-semibold ${row.decision === "allow" ? "text-primary" : "text-danger"}`}>
+                    {row.decision === "allow" ? "อนุญาต" : "ปฏิเสธ"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            const nextUsers = db.users.map((user) =>
+              user.id === selected.id ? { ...user, active: !user.active } : user,
+            );
+            const action = selected.active ? `ระงับ${selected.name}` : `เปิดใช้${selected.name}`;
+            apply(nextUsers, action, `${action}แล้ว`);
+          }}
+          className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold"
+        >
+          {selected.active ? "ระงับผู้ใช้นี้" : "เปิดใช้ผู้ใช้นี้"}
+        </button>
+        <button type="button" onClick={() => setAskDelete(true)} className="min-h-11 rounded-lg border border-danger px-4 text-sm font-semibold text-danger">
+          ลบผู้ใช้นี้
+        </button>
+      </div>
+      {askDelete ? (
+        <div className="mt-3 rounded-lg bg-danger-bg p-3 text-sm text-danger">
+          <p>ลบ {selected.name} ออกจากสิทธิ์ผู้ใช้งาน ชื่อนี้จะหายจากรายชื่อผู้ทดสอบ รายการงานเดิมยังอยู่</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (selected.id === actor.id) {
+                  onReject(inspect(actor, ["rights.manage"], "ลบผู้ใช้"), "ลบบัญชีที่กำลังใช้อยู่ไม่ได้");
+                  setAskDelete(false);
+                  return;
+                }
+                const nextUsers = db.users.filter((user) => user.id !== selected.id);
+                const gate = guard(nextUsers, `ลบ${selected.name}`);
+                if (!gate) return;
+                const lockouts = { ...db.lockouts };
+                delete lockouts[selected.id];
+                setSelectedId(nextUsers[0]?.id ?? "");
+                setAskDelete(false);
+                onChange({ ...db, users: nextUsers, lockouts }, gate, `ลบ${selected.name} แล้ว`);
+              }}
+              className="min-h-11 font-semibold"
+            >
+              ยืนยันการลบ
+            </button>
+            <button type="button" onClick={() => setAskDelete(false)} className="min-h-11 font-semibold text-ink">ไม่ลบ</button>
+          </div>
+        </div>
+      ) : null}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold">รหัสใหม่</span>
+          <input
+            value={nextPin}
+            onChange={(event) => setNextPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+            inputMode="numeric"
+            autoComplete="off"
+            className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold">ยืนยันรหัส</span>
+          <input
+            value={againPin}
+            onChange={(event) => setAgainPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+            inputMode="numeric"
+            autoComplete="off"
+            className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              if (!pinShapeOk(nextPin)) {
+                onReject(inspect(actor, ["rights.manage"], "ตั้งรหัส"), "ใส่รหัส 4–8 หลัก");
+                return;
+              }
+              if (nextPin !== againPin) {
+                onReject(inspect(actor, ["rights.manage"], "ตั้งรหัส"), "รหัสยืนยันไม่ตรง");
+                return;
+              }
+              const pinSalt = makeSalt();
+              const pinHash = await hashPin(nextPin, pinSalt);
+              const nextUsers = db.users.map((user) => (user.id === selected.id ? { ...user, pinSalt, pinHash } : user));
+              const gate = guard(nextUsers, `ตั้งรหัสของ${selected.name}`);
+              if (!gate) return;
+              onChange(
+                { ...db, users: nextUsers, lockouts: { ...db.lockouts, [selected.id]: clearLock() } },
+                gate,
+                `ตั้งรหัสของ${selected.name} แล้ว`,
+              );
+              setNextPin("");
+              setAgainPin("");
+            })();
+          }}
+          className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg sm:col-span-2 sm:w-fit"
+        >
+          ตั้งรหัส
+        </button>
+      </div>
+      <form
+        className="mt-5 flex flex-col gap-2 border-t border-line pt-4 sm:flex-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const trimmed = name.trim();
+          if (!trimmed) return;
+          if (db.users.some((user) => user.name === trimmed)) {
+            onReject(inspect(actor, ["rights.manage"], "เพิ่มผู้ใช้"), "มีชื่อผู้ใช้นี้อยู่แล้ว");
+            return;
+          }
+          const created: UserAccount = {
+            id: `u${Date.now()}`,
+            name: trimmed,
+            email: "",
+            pinSalt: "",
+            pinHash: "",
+            active: true,
+            roleId: "clerk",
+            overrides: {},
+          };
+          const gate = guard([...db.users, created], `เพิ่ม${trimmed}`);
+          if (!gate) return;
+          onChange({ ...db, users: [...db.users, created] }, gate, `เพิ่ม${trimmed} เป็นผู้บันทึกแล้ว`);
+          setName("");
+          setSelectedId(created.id);
+        }}
+      >
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">ชื่อผู้ใช้ใหม่</span>
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="ชื่อผู้ใช้ใหม่"
+            className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+          />
+        </label>
+        <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">
+          เพิ่มผู้ใช้
+        </button>
+      </form>
+      {db.users.filter((item) => item.active && isManager(item)).length === 1 ? (
+        <p className="mt-3 text-sm text-muted">เหลือผู้จัดการสิทธิ์ 1 คน จะปลดหรือระงับคนนี้ไม่ได้</p>
+      ) : null}
+    </section>
+  );
+}
+
+function TraceCard({ trace, notice }: { trace: CheckResult | null; notice: string }) {
+  const headline = useMemo(() => {
+    if (!trace) return "ยังไม่ได้ตรวจ";
+    return trace.allowed ? "ผ่านทุกข้อ" : "ไม่ผ่าน";
+  }, [trace]);
+  return (
+    <aside className="h-fit rounded-xl border border-line bg-surface p-4 lg:sticky lg:top-3">
+      <div className="flex items-start gap-2">
+        {trace?.allowed ? <ShieldMark ok /> : <ShieldMark />}
+        <div>
+          <h2 className="text-base font-semibold">ผลการตรวจล่าสุด</h2>
+          <p className={`text-sm font-semibold ${trace?.allowed ? "text-primary" : "text-danger"}`}>{headline}</p>
+        </div>
+      </div>
+      {notice ? <p className="mt-3 text-sm">{notice}</p> : <p className="mt-3 text-sm text-muted">กดเมนูหรือปุ่ม แล้วจะเห็นว่าแต่ละสิทธิ์มาจากไหน</p>}
+      {trace ? (
+        <ol className="mt-3 flex flex-col gap-2">
+          {trace.rows.map((row) => (
+            <li key={row.code} className={`rounded-lg px-3 py-2 text-sm ${row.decision === "allow" ? "bg-ok-bg" : "bg-danger-bg"}`}>
+              <p className="font-semibold">
+                {row.label}
+                <span className="font-normal text-muted"> · {row.decision === "allow" ? "อนุญาต" : "ปฏิเสธ"}</span>
+              </p>
+              <p className="text-muted">{row.because}</p>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </aside>
+  );
+}
+
+
+function ShieldMark({ ok = false }: { ok?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`mt-0.5 size-5 ${ok ? "text-primary" : "text-danger"}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      {ok ? <path d="m9 12 2 2 4-4" /> : <path d="m14.5 9.5-5 5M9.5 9.5l5 5" />}
+    </svg>
+  );
+}
+
+function Mark() {
+  return (
+    <svg viewBox="0 0 32 32" className="size-9 shrink-0" aria-hidden="true">
+      <rect width="32" height="32" rx="7" className="fill-primary" />
+      <path d="M7 23h18M9 23V15h3.5v8M14.2 23V11h3.6v12M19.5 23v-5H23v5" className="stroke-primary-fg" fill="none" strokeWidth="1.6" />
+    </svg>
+  );
+}
