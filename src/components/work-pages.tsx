@@ -1440,7 +1440,11 @@ function DriveTree({ place, recv, project }: { place: "lab" | "field"; recv: str
           </li>
         ))}
       </ul>
-      {project.trim() && !drive.hit ? <p className="mt-1 text-muted">ยังไม่มีโฟลเดอร์โครงการนี้ เปิดโฟลเดอร์ปีแทน</p> : null}
+      {!drive.hasYear ? (
+        <p className="mt-1 text-muted">ยังไม่มีโฟลเดอร์ปี พ.ศ. นี้ เปิดโฟลเดอร์หลักแทน</p>
+      ) : project.trim() && !drive.hit ? (
+        <p className="mt-1 text-muted">ยังไม่มีโฟลเดอร์โครงการนี้ เปิดโฟลเดอร์ปีแทน</p>
+      ) : null}
     </div>
   );
 }
@@ -1457,7 +1461,7 @@ function driveTarget(place: "lab" | "field", recv: string, project: string) {
   if (projectUrl) steps.push({ label: name, url: projectUrl });
   const url = projectUrl || yearUrl || book.root;
   const path = steps.map((step) => step.label).join(" / ");
-  return { url, path, steps, hit: Boolean(projectUrl) };
+  return { url, path, steps, hit: Boolean(projectUrl), hasYear: Boolean(yearUrl) };
 }
 
 const DRIVE_LAB = {
@@ -2357,7 +2361,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const [fileName, setFileName] = useState("");
   const [exportNote, setExportNote] = useState("");
   const [importNote, setImportNote] = useState("");
-  const [pendingImport, setPendingImport] = useState<{ rows: WorkRow[]; added: number; updated: number } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ rows: WorkRow[]; added: number; updated: number; docs: DocFile[]; docsAdded: number } | null>(null);
   const [askWipe, setAskWipe] = useState(false);
   const [askRestore, setAskRestore] = useState(false);
   const [backup] = useState(readBackupInfo());
@@ -2418,18 +2422,30 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
       return;
     }
     const merged = mergeImported(rows, parsed.rows, parsed.updateExisting);
-    if (!merged.added && !merged.updated) {
+    const existingDocs = await listDocFiles();
+    const docKeys = new Set(existingDocs.map((doc) => `${doc.book}|${doc.lab}|${doc.link ?? doc.name}`));
+    const docsToAdd = parsed.docs.filter((doc) => !docKeys.has(`${doc.book}|${doc.lab}|${doc.link ?? doc.name}`));
+    if (!merged.added && !merged.updated && !docsToAdd.length) {
       setImportNote("ไม่มีรายการใหม่หรือรายการที่เปลี่ยน");
       return;
     }
-    setPendingImport(merged);
+    setPendingImport({ ...merged, docs: docsToAdd, docsAdded: docsToAdd.length });
   }
   async function confirmImport() {
     if (!pendingImport) return;
     const next = pendingImport;
     const ok = await onImport(next.rows);
+    let docsOk = true;
+    if (ok && next.docs.length) {
+      const results = await Promise.all(next.docs.map((doc) => saveDocFile(doc)));
+      docsOk = results.every(Boolean);
+    }
     setPendingImport(null);
-    setImportNote(ok ? `นำเข้าแล้ว เพิ่ม ${next.added.toLocaleString("th-TH")} อัปเดต ${next.updated.toLocaleString("th-TH")}` : "นำเข้าไม่สำเร็จ");
+    setImportNote(
+      ok
+        ? `นำเข้าแล้ว เพิ่ม ${next.added.toLocaleString("th-TH")} อัปเดต ${next.updated.toLocaleString("th-TH")}${next.docsAdded ? (docsOk ? ` · ลิงก์เอกสาร ${next.docsAdded.toLocaleString("th-TH")}` : " (บันทึกลิงก์เอกสารบางรายการไม่ได้)") : ""}`
+        : "นำเข้าไม่สำเร็จ",
+    );
   }
   const people = useMemo(() => {
     const map = new Map<string, WorkRow[]>();
@@ -2579,7 +2595,8 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         {pendingImport ? (
           <div className="mt-3 rounded-lg border border-line bg-bg p-3">
             <p className="text-sm">
-              จะเพิ่ม {pendingImport.added.toLocaleString("th-TH")} รายการ และอัปเดต {pendingImport.updated.toLocaleString("th-TH")} รายการ รายการที่ไม่อยู่ในไฟล์จะไม่ถูกลบ
+              จะเพิ่ม {pendingImport.added.toLocaleString("th-TH")} รายการ และอัปเดต {pendingImport.updated.toLocaleString("th-TH")} รายการ
+              {pendingImport.docsAdded ? ` · ลิงก์เอกสาร ${pendingImport.docsAdded.toLocaleString("th-TH")} รายการ` : ""} รายการที่ไม่อยู่ในไฟล์จะไม่ถูกลบ
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={() => void confirmImport()} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">
@@ -2820,8 +2837,9 @@ function safeFileName(value: string) {
 
 async function buildLedgerFile(rows: WorkRow[], name: string, onStep?: (done: number, total: number) => void) {
   onStep?.(rows.length, rows.length);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  return new File([JSON.stringify(rows, null, 2)], name, { type: "application/json;charset=utf-8" });
+  const allDocs = await listDocFiles();
+  const docs = allDocs.filter((doc) => Boolean(doc.link) && rows.some((row) => fileForWork(doc, row.place, row.lab, row.yy)));
+  return new File([JSON.stringify({ rows, docs }, null, 2)], name, { type: "application/json;charset=utf-8" });
 }
 
 function saveLedgerFile(file: File) {
@@ -3013,7 +3031,25 @@ function rowFromCsv(cells: Record<string, string>, index: number): WorkRow | nul
   };
 }
 
-function parseImport(text: string): { rows: WorkRow[]; updateExisting: boolean } | { error: string } {
+function docFromJson(value: unknown, index: number): DocFile | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Partial<DocFile>;
+  const link = typeof item.link === "string" ? item.link.trim() : "";
+  if (!link) return null;
+  return {
+    id: String(item.id || `d${Date.now()}-${index}`),
+    name: String(item.name || "เอกสาร"),
+    lab: String(item.lab ?? ""),
+    book: String(item.book || "earth"),
+    size: String(item.size || "ลิงก์"),
+    at: String(item.at || todayIso()),
+    type: String(item.type || "link"),
+    job: typeof item.job === "string" ? item.job : undefined,
+    link,
+  };
+}
+
+function parseImport(text: string): { rows: WorkRow[]; docs: DocFile[]; updateExisting: boolean } | { error: string } {
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (!trimmed) return { error: "ไฟล์ว่าง" };
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
@@ -3023,7 +3059,9 @@ function parseImport(text: string): { rows: WorkRow[]; updateExisting: boolean }
       if (!list) return { error: "ไฟล์ JSON ไม่ใช่รายการทะเบียน" };
       const rows = list.map((item, index) => rowFromJson(item, index)).filter((row): row is WorkRow => Boolean(row));
       if (!rows.length) return { error: "ไม่พบรายการในไฟล์" };
-      return { rows, updateExisting: true };
+      const rawDocs = !Array.isArray(data) && data && typeof data === "object" && Array.isArray((data as { docs?: unknown }).docs) ? (data as { docs: unknown[] }).docs : [];
+      const docs = rawDocs.map((item, index) => docFromJson(item, index)).filter((doc): doc is DocFile => Boolean(doc));
+      return { rows, docs, updateExisting: true };
     } catch {
       return { error: "อ่านไฟล์ JSON ไม่ได้" };
     }
@@ -3039,7 +3077,7 @@ function parseImport(text: string): { rows: WorkRow[]; updateExisting: boolean }
     return rowFromCsv(cells, index);
   }).filter((row): row is WorkRow => Boolean(row));
   if (!rows.length) return { error: "ไม่พบรายการในไฟล์" };
-  return { rows, updateExisting: false };
+  return { rows, docs: [], updateExisting: false };
 }
 
 function mergeImported(current: WorkRow[], incoming: WorkRow[], updateExisting: boolean) {
