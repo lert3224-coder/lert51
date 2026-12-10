@@ -1050,15 +1050,12 @@ function RegistryPage({
       {bad || filtered.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface px-4 py-6 text-sm text-muted">{bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : "ไม่พบรายการในทะเบียนนี้"}</p>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(28,25,21,0.05)]">
-          <ul>
-            <li className="hidden items-center gap-3 bg-bg/80 px-4 py-2.5 text-xs font-semibold tracking-wide text-muted lg:grid lg:grid-cols-[8rem_8.5rem_9.5rem_minmax(12rem,1fr)_auto]">
-              <span>{place === "field" ? "Field" : "Lab"}</span>
-              <span>วันรับเอกสาร</span>
-              <span>วันอนุมัติ</span>
-              <span>วัสดุ</span>
-              <span className="text-right">การทำงาน</span>
-            </li>
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_2px_12px_rgba(28,25,21,0.05)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg/70 px-4 py-2.5 text-xs font-semibold text-muted">
+            <span>รายการ{place === "field" ? "ทดสอบในสนาม" : "ทดสอบในห้อง"} (เรียงจากล่าสุด)</span>
+            <span>หน้า {(safe + 1).toLocaleString("th-TH")} / {pages.toLocaleString("th-TH")}</span>
+          </div>
+          <ul className="divide-y divide-line">
           {slice.map((row, index) => (
             <RecordCard
               key={row.id}
@@ -1151,34 +1148,21 @@ function RecordCard({
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   return (
-    <li className={`row-rise border-t border-line first:border-t-0 transition-colors duration-200 hover:bg-[#f7f4ec] ${open ? "bg-ok-bg/40" : ""}`} style={{ animationDelay: `${index * 35}ms` }}>
-      <div className="flex flex-col gap-2.5 px-4 py-3 lg:grid lg:grid-cols-[8rem_8.5rem_9.5rem_minmax(12rem,1fr)_auto] lg:items-center lg:gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 lg:contents">
-          <button type="button" onClick={onToggle} className="w-fit rounded-md bg-primary/10 px-2 py-1 text-left text-sm font-semibold text-primary">
+    <li className={`row-rise px-4 py-3.5 transition-colors duration-200 hover:bg-[#f7f4ec]/80 ${open ? "bg-ok-bg/35" : ""}`} style={{ animationDelay: `${index * 30}ms` }}>
+      {/* แถวที่ 1: ลำดับงาน + วันรับ + วันอนุมัติ + ปุ่มดูรายละเอียด/จัดการ */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onToggle} className="inline-flex items-center rounded-lg bg-primary/12 px-2.5 py-1 text-sm font-bold text-primary hover:bg-primary/20">
             {codeName} {labCode(row)}
           </button>
-          <span className="text-sm text-muted">{row.recv ? thaiDate(row.recv) : "—"}</span>
-          <span className={`w-fit rounded-full px-2.5 py-1 text-sm font-semibold ${approvalClass}`}>{kind === "approved" ? thaiDate(row.approved) : approvalText(row)}</span>
+          <span className="rounded-md bg-bg px-2 py-0.5 text-xs font-semibold text-muted">
+            รับ {row.recv ? thaiDate(row.recv) : "—"}
+          </span>
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${approvalClass}`}>
+            {kind === "approved" ? `อนุมัติ ${thaiDate(row.approved)}` : approvalText(row)}
+          </span>
         </div>
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          {list.length ? list.map((chip) => {
-            const due = place === "lab" && chip.key === "cyl" ? pressDate(row) : "";
-            const late = due ? pressLate(row) : 0;
-            const blink = Boolean(due && pressDue(row));
-            const repeat = late >= 1;
-            return (
-              <span key={chip.key} className={`rounded-full px-2.5 py-1 text-xs ${blink ? "press-due bg-danger-bg" : "bg-tick-bg text-ink"}`}>
-                {due ? (repeat ? `แจ้งเตือนซ้ำ กดแท่งคอนกรีต เลย ${late.toLocaleString("th-TH")} วัน` : `กดแท่งคอนกรีต ${thaiDate(due)}`) : (
-                  <>
-                    {chip.label}
-                    {chip.value ? <span className="font-semibold text-primary"> {chip.value}</span> : null}
-                  </>
-                )}
-              </span>
-            );
-          }) : <span className="text-sm text-muted">—</span>}
-        </div>
-        <div className="flex flex-wrap items-center justify-start rounded-lg border border-line bg-surface p-0.5 lg:justify-end">
+        <div className="flex flex-wrap items-center rounded-xl border border-line bg-surface p-0.5 shadow-[0_1px_2px_rgba(28,25,21,0.03)]">
           <button type="button" onClick={onToggle} className={`${actionClass} font-normal text-muted`}>{open ? "ซ่อน" : "ดูรายละเอียด"}</button>
           <button type="button" onClick={onEdit} className={`${actionClass} text-primary`}>แก้ไข</button>
           <button type="button" onClick={() => setLinkOpen((value) => !value)} className={`${actionClass} text-primary`}>ลิงก์ Drive</button>
@@ -1187,19 +1171,40 @@ function RecordCard({
           ) : null}
         </div>
       </div>
-      <p className="px-4 pb-3 text-sm leading-6 lg:truncate">
-        <span className="font-semibold">{row.proj || "—"}</span>
-        {row.job ? <span className="text-muted"> · {row.job}</span> : null}
-      </p>
+      {/* แถวที่ 2: ชื่อโครงการ + ชื่องาน + วัสดุ */}
+      <div className="mt-2.5 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold leading-snug text-ink">{row.proj || "—"}</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted">{row.job || "ไม่ได้ระบุชื่องาน"}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:max-w-[44%] lg:justify-end">
+          {list.length ? list.map((chip) => {
+            const due = place === "lab" && chip.key === "cyl" ? pressDate(row) : "";
+            const late = due ? pressLate(row) : 0;
+            const blink = Boolean(due && pressDue(row));
+            const repeat = late >= 1;
+            return (
+              <span key={chip.key} className={`rounded-full px-2.5 py-1 text-xs font-medium ${blink ? "press-due bg-danger-bg font-semibold" : "bg-tick-bg text-ink"}`}>
+                {due ? (repeat ? `แจ้งเตือนซ้ำ กดแท่งคอนกรีต เลย ${late.toLocaleString("th-TH")} วัน` : `กดแท่งคอนกรีต ${thaiDate(due)}`) : (
+                  <>
+                    {chip.label}
+                    {chip.value ? <span className="font-semibold text-primary"> {chip.value}</span> : null}
+                  </>
+                )}
+              </span>
+            );
+          }) : <span className="text-xs text-muted">ไม่ระบุวัสดุ</span>}
+        </div>
+      </div>
       {files.length ? (
-        <div className="flex flex-wrap gap-2 px-4 pb-3">
+        <div className="mt-2.5 flex flex-wrap gap-2">
           {files.map((file) => (
             <FileReadLink key={file.id} name={shownFileName(place, row.lab, row.yy, row.job)} link={file.link} id={file.id} />
           ))}
         </div>
       ) : null}
       {confirming ? (
-        <div className="mx-4 mb-3 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
+        <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
           <p>ลบแล้วกู้คืนไม่ได้</p>
           <div className="mt-2 flex gap-2">
             <button type="button" onClick={onDelete} className="min-h-11 font-semibold">ยืนยันการลบ</button>
