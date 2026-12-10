@@ -26,6 +26,7 @@ import { applyJournal, backupLedger, loadLedger, markOldYearsDrop, noteBaseline,
 
 const DB_KEY = "boon-rights-db-v1";
 const SESSION_KEY = "boon-rights-session";
+const UNLOCK_KEY = "boon-rights-unlocked";
 const ADMIN_PIN = "3224";
 const PIN_RESET_KEY = "boon-rights-pins-cleared";
 
@@ -59,6 +60,10 @@ function saveDB(db: RightsDB) {
 export function RightsDesk() {
   const [db, setDb] = useState<RightsDB>(seedDB);
   const [sessionId, setSessionId] = useState<string | null>(() => seedDB().users.find((user) => user.active)?.id ?? null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [gateUserId, setGateUserId] = useState<string>("u-boon");
+  const [gatePin, setGatePin] = useState("");
+  const [gateError, setGateError] = useState("");
   const [menu, setMenu] = useState("fill");
   const [switching, setSwitching] = useState(false);
   const [switchId, setSwitchId] = useState<string | null>(null);
@@ -110,9 +115,18 @@ export function RightsDesk() {
   useEffect(() => {
     const next = loadDB();
     setDb(next);
-    const id = next.users.find((user) => user.id === "u-boon" && user.active)?.id ?? next.users.find((user) => user.active)?.id ?? null;
-    if (id) sessionStorage.setItem(SESSION_KEY, id);
+    const savedId = sessionStorage.getItem(SESSION_KEY);
+    const id =
+      (savedId && next.users.find((user) => user.id === savedId && user.active)?.id) ??
+      next.users.find((user) => user.id === "u-boon" && user.active)?.id ??
+      next.users.find((user) => user.active)?.id ??
+      null;
+    if (id) {
+      sessionStorage.setItem(SESSION_KEY, id);
+      setGateUserId(id);
+    }
     setSessionId(id);
+    setUnlocked(sessionStorage.getItem(UNLOCK_KEY) === "1" && Boolean(id));
     setMenu("fill");
   }, []);
 
@@ -248,14 +262,117 @@ export function RightsDesk() {
     setRightsOpen(true);
   }
 
+  function lockProgram() {
+    sessionStorage.removeItem(UNLOCK_KEY);
+    setUnlocked(false);
+    setGatePin("");
+    setGateError("");
+    setGateUserId(sessionId ?? db.users.find((item) => item.active)?.id ?? "u-boon");
+  }
+
+  async function unlockProgram(event: FormEvent) {
+    event.preventDefault();
+    const activeUsers = db.users.filter((item) => item.active);
+    const target = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0];
+    if (!target) {
+      setGateError("ยังไม่มีผู้ใช้ที่ใช้งานได้");
+      return;
+    }
+    const lock = db.lockouts[target.id];
+    const wait = lockMinutesLeft(lock);
+    if (wait > 0) {
+      setGateError(`รหัสผิดหลายครั้ง รอ ${wait.toLocaleString("th-TH")} นาที`);
+      return;
+    }
+    const pin = gatePin.trim();
+    const ok =
+      target.pinHash && target.pinSalt
+        ? (await hashPin(pin, target.pinSalt)) === target.pinHash
+        : pin === ADMIN_PIN;
+    if (!ok) {
+      const nextLock = noteFailure(lock);
+      commit({ ...db, lockouts: { ...db.lockouts, [target.id]: nextLock } });
+      setGatePin("");
+      setGateError(nextLock.until ? "รหัสผิดหลายครั้ง ล็อก 5 นาที" : "รหัสไม่ถูกต้อง");
+      return;
+    }
+    commit({ ...db, lockouts: { ...db.lockouts, [target.id]: clearLock() } }, target.id);
+    sessionStorage.setItem(UNLOCK_KEY, "1");
+    setUnlocked(true);
+    setGatePin("");
+    setGateError("");
+    enterAs(target.id);
+  }
+
+  const counts = useMemo(() => ledgerStats(ledger), [ledger]);
+
+  if (!unlocked) {
+    const activeUsers = db.users.filter((item) => item.active);
+    const selectedGateUser = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0] ?? null;
+    return (
+      <div className="min-h-screen bg-bg text-ink">
+        <div className="h-1.5 bg-primary" />
+        <main className="mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-md flex-col justify-center px-4 py-10">
+          <section className="rounded-xl border border-line bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Mark />
+              <div>
+                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                <p className="text-xs text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม</p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm text-muted">กรุณาใส่รหัสผ่านก่อนเข้าใช้งานโปรแกรม</p>
+            <form onSubmit={(event) => void unlockProgram(event)} className="mt-4 flex flex-col gap-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">ผู้ใช้งาน</span>
+                <select
+                  value={selectedGateUser?.id ?? ""}
+                  onChange={(event) => {
+                    setGateUserId(event.target.value);
+                    setGateError("");
+                  }}
+                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                >
+                  {activeUsers.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {roleById(item.roleId)?.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">รหัสผ่าน (PIN)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  value={gatePin}
+                  onChange={(event) => {
+                    setGatePin(event.target.value.replace(/\D/g, "").slice(0, 8));
+                    setGateError("");
+                  }}
+                  placeholder="ใส่รหัสผ่าน 4–8 หลัก"
+                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              {gateError ? <p className="text-sm text-danger">{gateError}</p> : null}
+              <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">
+                เข้าสู่โปรแกรม
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   if (!user) {
     return <p className="px-4 py-10 text-center text-sm text-muted">ยังไม่มีผู้ใช้ที่ใช้งานได้</p>;
   }
 
   const openMenus = MENUS.filter((item) => allows(user, item.requires));
   const current = openMenus.some((item) => item.id === menu) ? menu : (openMenus[0]?.id ?? "none");
-
-  const counts = useMemo(() => ledgerStats(ledger), [ledger]);
 
   return (
     <div className="min-h-screen bg-bg text-ink">
@@ -276,6 +393,9 @@ export function RightsDesk() {
                 <span className="text-muted">· {roleById(user.roleId)?.label}</span>
                 <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold" aria-expanded={switching}>
                   สลับผู้ใช้
+                </button>
+                <button type="button" onClick={lockProgram} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-muted hover:text-ink">
+                  ล็อกหน้าจอ
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
