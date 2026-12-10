@@ -1144,7 +1144,7 @@ function RecordCard({
   const codeName = place === "field" ? "Field" : "Lab";
   const list = chips(row).filter((chip) => (place === "field" ? chip.key === "field" : chip.key !== "field"));
   const approvalClass = kind === "pending" ? "bg-danger-bg text-danger" : kind === "cancelled" ? "bg-bg text-muted" : "bg-ok-bg text-ink";
-  const actionClass = "inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-semibold hover:bg-bg";
+  const actionClass = "inline-flex min-h-8 items-center rounded-md px-2 py-1 text-xs font-semibold hover:bg-bg";
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   return (
@@ -1162,7 +1162,7 @@ function RecordCard({
             {kind === "approved" ? `อนุมัติ ${thaiDate(row.approved)}` : approvalText(row)}
           </span>
         </div>
-        <div className="flex flex-wrap items-center rounded-xl border border-line bg-surface p-0.5 shadow-[0_1px_2px_rgba(28,25,21,0.03)]">
+        <div className="flex flex-wrap items-center rounded-lg border border-line bg-surface p-0.5 shadow-[0_1px_2px_rgba(28,25,21,0.03)]">
           <button type="button" onClick={onToggle} className={`${actionClass} font-normal text-muted`}>{open ? "ซ่อน" : "ดูรายละเอียด"}</button>
           <button type="button" onClick={onEdit} className={`${actionClass} text-primary`}>แก้ไข</button>
           <button type="button" onClick={() => setLinkOpen((value) => !value)} className={`${actionClass} text-primary`}>ลิงก์ Drive</button>
@@ -1171,12 +1171,12 @@ function RecordCard({
           ) : null}
         </div>
       </div>
-      {/* แถวที่ 2: ชื่อโครงการ + ชื่องาน + วัสดุ */}
-      <div className="mt-2.5 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold leading-snug text-ink">{row.proj || "—"}</p>
-          <p className="mt-0.5 text-sm leading-snug text-muted">{row.job || "ไม่ได้ระบุชื่องาน"}</p>
-        </div>
+      {/* แถวที่ 2: ชื่อโครงการ/หน่วยงาน (ตัวหนา) ตามด้วย ชื่องาน + วัสดุ */}
+      <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <p className="min-w-0 flex-1 text-sm leading-snug">
+          <span className="font-semibold text-ink">{row.proj || "—"}</span>
+          {row.job ? <span className="text-muted"> · {row.job}</span> : null}
+        </p>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:max-w-[44%] lg:justify-end">
           {list.length ? list.map((chip) => {
             const due = place === "lab" && chip.key === "cyl" ? pressDate(row) : "";
