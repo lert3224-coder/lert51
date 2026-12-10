@@ -310,10 +310,10 @@ export function RightsDesk() {
     const activeUsers = db.users.filter((item) => item.active);
     const selectedGateUser = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0] ?? null;
     return (
-      <div className="min-h-screen bg-bg text-ink">
+      <div className="min-h-screen bg-gradient-to-b from-ok-bg/50 via-bg to-bg text-ink">
         <div className="h-1.5 bg-primary" />
         <main className="mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-md flex-col justify-center px-4 py-10">
-          <section className="rounded-xl border border-line bg-surface p-6 shadow-sm">
+          <section className="rounded-2xl border border-line bg-surface p-6 shadow-[0_8px_24px_rgba(28,25,21,0.08)]">
             <div className="flex items-center gap-3">
               <Mark />
               <div>
