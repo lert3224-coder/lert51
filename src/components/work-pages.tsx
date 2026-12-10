@@ -33,6 +33,20 @@ import type { PermissionCode } from "@/lib/rights/model";
 
 const PAGE = 12;
 
+const tabMemory = new Map<string, unknown>();
+
+function useTabState<T>(key: string, initial: T): [T, (next: T | ((prev: T) => T)) => void] {
+  const [value, setValue] = useState<T>(() => (tabMemory.has(key) ? (tabMemory.get(key) as T) : initial));
+  function update(next: T | ((prev: T) => T)) {
+    setValue((prev) => {
+      const resolved = typeof next === "function" ? (next as (prev: T) => T)(prev) : next;
+      tabMemory.set(key, resolved);
+      return resolved;
+    });
+  }
+  return [value, update];
+}
+
 export function WorkPages({
   page,
   rows,
@@ -945,13 +959,13 @@ function RegistryPage({
   onEdit: (row: WorkRow) => void;
   onDelete: (row: WorkRow) => boolean | Promise<boolean>;
 }) {
-  const [query, setQuery] = useState("");
-  const [bucket, setBucket] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [dateKind, setDateKind] = useState("recv");
-  const [dateMode, setDateMode] = useState("all");
-  const [page, setPage] = useState(0);
+  const [query, setQuery] = useTabState(`reg:${place}:q`, "");
+  const [bucket, setBucket] = useTabState(`reg:${place}:bucket`, "all");
+  const [from, setFrom] = useTabState(`reg:${place}:from`, "");
+  const [to, setTo] = useTabState(`reg:${place}:to`, "");
+  const [dateKind, setDateKind] = useTabState(`reg:${place}:dateKind`, "recv");
+  const [dateMode, setDateMode] = useTabState(`reg:${place}:dateMode`, "all");
+  const [page, setPage] = useTabState(`reg:${place}:page`, 0);
   const [open, setOpen] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [files, setFiles] = useState<DocFile[]>([]);
@@ -1037,15 +1051,14 @@ function RegistryPage({
         <p className="rounded-xl border border-line bg-surface px-4 py-6 text-sm text-muted">{bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : "ไม่พบรายการในทะเบียนนี้"}</p>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(28,25,21,0.05)]">
-          <div className="overflow-x-auto">
-            <ul className="min-w-[68rem]">
-              <li className="grid grid-cols-[8.5rem_9.5rem_10rem_minmax(14rem,1fr)_auto] items-center gap-3 bg-bg/80 px-4 py-2.5 text-xs font-semibold tracking-wide text-muted">
-                <span>{place === "field" ? "Field" : "Lab"}</span>
-                <span>วันรับเอกสาร</span>
-                <span>วันอนุมัติ</span>
-                <span>วัสดุ</span>
-                <span className="text-right">การทำงาน</span>
-              </li>
+          <ul>
+            <li className="hidden items-center gap-3 bg-bg/80 px-4 py-2.5 text-xs font-semibold tracking-wide text-muted lg:grid lg:grid-cols-[8rem_8.5rem_9.5rem_minmax(12rem,1fr)_auto]">
+              <span>{place === "field" ? "Field" : "Lab"}</span>
+              <span>วันรับเอกสาร</span>
+              <span>วันอนุมัติ</span>
+              <span>วัสดุ</span>
+              <span className="text-right">การทำงาน</span>
+            </li>
           {slice.map((row, index) => (
             <RecordCard
               key={row.id}
@@ -1091,8 +1104,7 @@ function RegistryPage({
               }}
             />
           ))}
-            </ul>
-          </div>
+          </ul>
         </div>
       )}
       <Pager page={safe} pages={pages} onPage={setPage} />
@@ -1139,13 +1151,15 @@ function RecordCard({
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   return (
-    <li className={`row-rise border-t border-line transition-colors duration-200 hover:bg-[#f7f4ec] ${open ? "bg-ok-bg/40" : ""}`} style={{ animationDelay: `${index * 35}ms` }}>
-      <div className="grid grid-cols-[8.5rem_9.5rem_10rem_minmax(14rem,1fr)_auto] items-center gap-3 px-4 py-3">
-        <button type="button" onClick={onToggle} className="w-fit rounded-md bg-primary/10 px-2 py-1 text-left text-sm font-semibold text-primary">
-          {codeName} {labCode(row)}
-        </button>
-        <span className="text-sm text-muted">{row.recv ? thaiDate(row.recv) : "—"}</span>
-        <span className={`w-fit rounded-full px-2.5 py-1 text-sm font-semibold ${approvalClass}`}>{kind === "approved" ? thaiDate(row.approved) : approvalText(row)}</span>
+    <li className={`row-rise border-t border-line first:border-t-0 transition-colors duration-200 hover:bg-[#f7f4ec] ${open ? "bg-ok-bg/40" : ""}`} style={{ animationDelay: `${index * 35}ms` }}>
+      <div className="flex flex-col gap-2.5 px-4 py-3 lg:grid lg:grid-cols-[8rem_8.5rem_9.5rem_minmax(12rem,1fr)_auto] lg:items-center lg:gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:contents">
+          <button type="button" onClick={onToggle} className="w-fit rounded-md bg-primary/10 px-2 py-1 text-left text-sm font-semibold text-primary">
+            {codeName} {labCode(row)}
+          </button>
+          <span className="text-sm text-muted">{row.recv ? thaiDate(row.recv) : "—"}</span>
+          <span className={`w-fit rounded-full px-2.5 py-1 text-sm font-semibold ${approvalClass}`}>{kind === "approved" ? thaiDate(row.approved) : approvalText(row)}</span>
+        </div>
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {list.length ? list.map((chip) => {
             const due = place === "lab" && chip.key === "cyl" ? pressDate(row) : "";
@@ -1164,7 +1178,7 @@ function RecordCard({
             );
           }) : <span className="text-sm text-muted">—</span>}
         </div>
-        <div className="flex items-center justify-end rounded-lg border border-line bg-surface p-0.5">
+        <div className="flex flex-wrap items-center justify-start rounded-lg border border-line bg-surface p-0.5 lg:justify-end">
           <button type="button" onClick={onToggle} className={`${actionClass} font-normal text-muted`}>{open ? "ซ่อน" : "ดูรายละเอียด"}</button>
           <button type="button" onClick={onEdit} className={`${actionClass} text-primary`}>แก้ไข</button>
           <button type="button" onClick={() => setLinkOpen((value) => !value)} className={`${actionClass} text-primary`}>ลิงก์ Drive</button>
@@ -1173,7 +1187,7 @@ function RecordCard({
           ) : null}
         </div>
       </div>
-      <p className="truncate px-4 pb-3 text-sm leading-6">
+      <p className="px-4 pb-3 text-sm leading-6 lg:truncate">
         <span className="font-semibold">{row.proj || "—"}</span>
         {row.job ? <span className="text-muted"> · {row.job}</span> : null}
       </p>
@@ -1280,13 +1294,13 @@ function RecordCard({
 }
 
 function CheckPage({ rows, onEdit }: { rows: WorkRow[]; onEdit: (row: WorkRow) => void }) {
-  const [book, setBook] = useState("all");
-  const [query, setQuery] = useState("");
-  const [dateKind, setDateKind] = useState("recv");
-  const [dateMode, setDateMode] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [page, setPage] = useState(0);
+  const [book, setBook] = useTabState("check:book", "all");
+  const [query, setQuery] = useTabState("check:q", "");
+  const [dateKind, setDateKind] = useTabState("check:dateKind", "recv");
+  const [dateMode, setDateMode] = useTabState("check:dateMode", "all");
+  const [from, setFrom] = useTabState("check:from", "");
+  const [to, setTo] = useTabState("check:to", "");
+  const [page, setPage] = useTabState("check:page", 0);
   const { start, end, bad } = activeSpan(dateMode, from, to);
   const pool = useMemo(
     () => rows.filter((row) => (book === "all" || (book === "earth" ? row.place === "lab" : row.place === "field")) && rowOnDate(row, dateKind, start, end)),
@@ -1711,12 +1725,12 @@ function docRow(rows: WorkRow[], file: DocFile) {
 }
 
 function EdmsPage({ rows, canDelete }: { rows: WorkRow[]; canDelete: boolean }) {
-  const [book, setBook] = useState("all");
+  const [book, setBook] = useTabState("edms:book", "all");
   const [docBook, setDocBook] = useState("earth");
   const [name, setName] = useState("");
   const [lab, setLab] = useState("");
   const [link, setLink] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useTabState("edms:q", "");
   const [note, setNote] = useState("");
   const [files, setFiles] = useState<EdmsFile[]>([]);
   const [storedBytes, setStoredBytes] = useState(0);
@@ -2076,11 +2090,11 @@ function YearBars({
 }
 
 function StatsPage({ rows }: { rows: WorkRow[] }) {
-  const [dateKind, setDateKind] = useState("recv");
-  const [dateMode, setDateMode] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [year, setYear] = useState<number | null>(null);
+  const [dateKind, setDateKind] = useTabState("stats:dateKind", "recv");
+  const [dateMode, setDateMode] = useTabState("stats:dateMode", "all");
+  const [from, setFrom] = useTabState("stats:from", "");
+  const [to, setTo] = useTabState("stats:to", "");
+  const [year, setYear] = useTabState<number | null>("stats:year", null);
   const { start, end, bad } = activeSpan(dateMode, from, to);
   const picked = rows.filter((row) => rowOnDate(row, dateKind, start, end));
   const approved = picked.filter((row) => approvalOf(row.approved) === "approved").length;
@@ -2400,12 +2414,12 @@ async function exportSummaryExcel(rows: WorkRow[]) {
 }
 
 function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: WorkRow[]; testers: string[]; canDelete: boolean; onImport: (rows: WorkRow[]) => Promise<boolean>; onWipe: (keep: WorkRow[]) => Promise<boolean> }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [status, setStatus] = useState("all");
-  const [book, setBook] = useState("all");
-  const [who, setWho] = useState("");
-  const [query, setQuery] = useState("");
+  const [from, setFrom] = useTabState("sum:from", "");
+  const [to, setTo] = useTabState("sum:to", "");
+  const [status, setStatus] = useTabState("sum:status", "all");
+  const [book, setBook] = useTabState("sum:book", "all");
+  const [who, setWho] = useTabState("sum:who", "");
+  const [query, setQuery] = useTabState("sum:q", "");
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
