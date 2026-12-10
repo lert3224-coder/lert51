@@ -3228,9 +3228,9 @@ function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (
 
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
-    <div className="rounded-xl border border-line bg-surface px-4 py-3">
-      <p className="text-sm text-muted">{label}</p>
-      <p className={`text-2xl font-semibold ${warn ? "text-danger" : "text-ink"}`}>{value}</p>
+    <div className={`rounded-2xl border bg-surface px-4 py-3.5 shadow-[0_2px_8px_rgba(28,25,21,0.04)] ${warn ? "border-danger/30 bg-danger-bg/30" : "border-line"}`}>
+      <p className="text-xs font-semibold tracking-wide text-muted">{label}</p>
+      <p className={`mt-1 text-2xl font-bold tabular-nums ${warn ? "text-danger" : "text-ink"}`}>{value}</p>
     </div>
   );
 }

@@ -310,19 +310,24 @@ export function RightsDesk() {
     const activeUsers = db.users.filter((item) => item.active);
     const selectedGateUser = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0] ?? null;
     return (
-      <div className="min-h-screen bg-gradient-to-b from-ok-bg/50 via-bg to-bg text-ink">
-        <div className="h-1.5 bg-primary" />
+      <div className="min-h-screen text-ink">
+        <div className="h-1.5 bg-gradient-to-r from-primary via-[#137a66] to-accent" />
         <main className="mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-md flex-col justify-center px-4 py-10">
-          <section className="rounded-2xl border border-line bg-surface p-6 shadow-[0_8px_24px_rgba(28,25,21,0.08)]">
-            <div className="flex items-center gap-3">
-              <Mark />
-              <div>
-                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
-                <p className="text-xs text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม</p>
+          <section className="overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-[0_12px_36px_rgba(12,92,76,0.1)]">
+            <div className="border-b border-line/60 bg-gradient-to-br from-ok-bg/70 via-surface to-surface px-6 py-5">
+              <div className="flex items-center gap-3.5">
+                <Mark />
+                <div>
+                  <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                    ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม
+                  </span>
+                  <h1 className="mt-1 text-xl font-bold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                  <p className="text-xs text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม</p>
+                </div>
               </div>
             </div>
-            <p className="mt-4 text-sm text-muted">กรุณาใส่รหัสผ่านก่อนเข้าใช้งานโปรแกรม</p>
-            <form onSubmit={(event) => void unlockProgram(event)} className="mt-4 flex flex-col gap-3">
+            <form onSubmit={(event) => void unlockProgram(event)} className="flex flex-col gap-4 p-6">
+              <p className="text-sm text-muted">เลือกชื่อผู้ใช้งานและใส่รหัสผ่าน (PIN) เพื่อเข้าสู่ระบบ</p>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-semibold">ผู้ใช้งาน</span>
                 <select
@@ -331,7 +336,7 @@ export function RightsDesk() {
                     setGateUserId(event.target.value);
                     setGateError("");
                   }}
-                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                  className="min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 >
                   {activeUsers.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -353,11 +358,11 @@ export function RightsDesk() {
                     setGateError("");
                   }}
                   placeholder="ใส่รหัสผ่าน 4–8 หลัก"
-                  className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary"
+                  className="min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm tracking-widest outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
               </label>
-              {gateError ? <p className="text-sm text-danger">{gateError}</p> : null}
-              <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">
+              {gateError ? <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-semibold text-danger">{gateError}</p> : null}
+              <button type="submit" className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-fg shadow-sm hover:bg-[#094a3d]">
                 เข้าสู่โปรแกรม
               </button>
             </form>
@@ -375,42 +380,42 @@ export function RightsDesk() {
   const current = openMenus.some((item) => item.id === menu) ? menu : (openMenus[0]?.id ?? "none");
 
   return (
-    <div className="min-h-screen bg-bg text-ink">
-      <div className="h-1.5 bg-primary" />
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-3 md:px-6">
+    <div className="min-h-screen text-ink">
+      <div className="h-1.5 bg-gradient-to-r from-primary via-[#137a66] to-accent" />
+      <header className="border-b border-line/80 bg-surface/95 shadow-[0_2px_12px_rgba(28,25,21,0.04)] backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-3.5 md:px-6">
           <div className="flex flex-col items-center justify-between gap-3 text-center md:flex-row md:text-left">
-            <div className="flex flex-col items-center gap-2.5 md:flex-row">
+            <div className="flex flex-col items-center gap-3 md:flex-row">
               <Mark />
               <div>
-                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                <h1 className="text-xl font-bold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
                 <p className="text-xs text-muted md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
               </div>
             </div>
-            <div className="flex flex-col items-center gap-1.5 md:items-end">
+            <div className="flex flex-col items-center gap-2 md:items-end">
               <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-                <span className="font-semibold">{user.name}</span>
-                <span className="text-muted">· {roleById(user.roleId)?.label}</span>
-                <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold" aria-expanded={switching}>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 font-semibold text-primary">
+                  <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                  {user.name}
+                  <span className="font-normal text-muted">· {roleById(user.roleId)?.label}</span>
+                </span>
+                <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-xs font-semibold hover:border-primary hover:text-primary" aria-expanded={switching}>
                   สลับผู้ใช้
                 </button>
-                <button type="button" onClick={lockProgram} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-muted hover:text-ink">
+                <button type="button" onClick={lockProgram} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-muted hover:border-danger/50 hover:text-danger">
                   ล็อกหน้าจอ
                 </button>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
-                <span>ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
-                <span aria-hidden="true">·</span>
-                <span>Lab ถัดไป {counts.next ?? "…"}</span>
-                <span aria-hidden="true">·</span>
-                <span>Field ถัดไป {counts.nextField ?? "…"}</span>
-                <span className="hidden sm:inline" aria-hidden="true">·</span>
-                <span className="hidden sm:inline">ใช้ออฟไลน์ได้</span>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                <span className="rounded-md bg-bg px-2 py-0.5 font-semibold text-ink">ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
+                <span className="rounded-md bg-ok-bg/70 px-2 py-0.5 font-semibold text-primary">Lab ถัดไป {counts.next ?? "…"}</span>
+                <span className="rounded-md bg-tick-bg px-2 py-0.5 font-semibold text-primary">Field ถัดไป {counts.nextField ?? "…"}</span>
+                <span className="hidden rounded-md bg-bg px-2 py-0.5 text-muted sm:inline">ใช้ออฟไลน์ได้</span>
               </div>
             </div>
           </div>
           {switching ? (
-            <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 pt-1">
+            <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border border-line bg-bg/60 p-3">
               <div className="flex flex-wrap justify-center gap-2">
                 {db.users.filter((item) => item.active).map((item) => (
                   <button
@@ -427,7 +432,7 @@ export function RightsDesk() {
                       setSwitchPin("");
                       setSwitchError("");
                     }}
-                    className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${item.id === user.id ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface"}`}
+                    className={`min-h-10 rounded-lg border px-3 text-sm font-semibold ${item.id === user.id ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface hover:border-primary"}`}
                   >
                     {item.name}
                   </button>
@@ -437,7 +442,7 @@ export function RightsDesk() {
                 <form onSubmit={(event) => void confirmSwitch(event)} className="flex w-full max-w-xs flex-col gap-2">
                   <label className="block text-left">
                     <span className="mb-1.5 block text-sm font-semibold">รหัสของ {db.users.find((item) => item.id === switchId)?.name}</span>
-                    <input value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="off" className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary" />
+                    <input value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="off" className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-primary" />
                   </label>
                   {switchError ? <p className="text-sm text-danger">{switchError}</p> : null}
                   <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">ยืนยันสลับผู้ใช้</button>
@@ -446,7 +451,7 @@ export function RightsDesk() {
             </div>
           ) : null}
         </div>
-        <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 pb-3 md:px-6">
+        <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-1.5 px-4 pb-3 md:px-6">
           {openMenus.map((item) => (
             <button
               key={item.id}
@@ -462,7 +467,7 @@ export function RightsDesk() {
                   setRightsError("");
                 }
               }}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg shadow-[0_2px_8px_rgba(12,92,76,0.25)]" : "bg-bg/80 text-ink hover:bg-ok-bg/60 hover:text-primary"}`}
             >
               <span>{item.label}</span>
               {item.id === "lab" && counts.duePress > 0 ? (
