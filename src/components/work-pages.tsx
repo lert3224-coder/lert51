@@ -2814,45 +2814,14 @@ function suggestedExportName(start: string, end: string) {
 }
 
 function safeFileName(value: string) {
-  const base = value.trim().replace(/\.csv$/i, "").replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").slice(0, 80);
-  return base ? `${base}.csv` : "";
-}
-
-function csvCell(value: string) {
-  const text = String(value ?? "").replace(/"/g, '""');
-  return /[",\r\n]/.test(text) ? `"${text}"` : text;
+  const base = value.trim().replace(/\.(json|csv)$/i, "").replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").slice(0, 80);
+  return base ? `${base}.json` : "";
 }
 
 async function buildLedgerFile(rows: WorkRow[], name: string, onStep?: (done: number, total: number) => void) {
-  const header = ["เลขที่ Lab", "วันรับเอกสาร", "สถานะ", "ประเภทเอกสาร", "เลขที่สัญญา", "หน่วยงาน", "ชื่องาน", "จังหวัด", "อำเภอ", "ผู้ทดสอบ", "ห้างร้าน", "ทะเบียน", "วัสดุ", "จุดทดสอบ"];
-  const parts: BlobPart[] = ["\uFEFF", `${header.map(csvCell).join(",")}\r\n`];
-  const step = 800;
-  for (let index = 0; index < rows.length; index += step) {
-    const lines = rows.slice(index, index + step).map((row) =>
-      [
-        labCode(row),
-        row.recv ? thaiDate(row.recv) : "",
-        approvalText(row),
-        row.doc,
-        row.no,
-        row.proj,
-        row.job,
-        row.loc,
-        row.district,
-        row.who,
-        row.shop,
-        row.place === "lab" ? "ในห้อง" : "ในสนาม",
-        chips(row).map((chip) => (chip.value ? `${chip.label} ${chip.value}` : chip.label)).join(" | "),
-        row.points.map((point) => [point.text, point.date ? thaiDate(point.date) : ""].filter(Boolean).join(" ")).join(" | "),
-      ]
-        .map(csvCell)
-        .join(","),
-    );
-    parts.push(`${lines.join("\r\n")}\r\n`);
-    onStep?.(Math.min(index + step, rows.length), rows.length);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  return new File(parts, name, { type: "text/csv;charset=utf-8" });
+  onStep?.(rows.length, rows.length);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return new File([JSON.stringify(rows, null, 2)], name, { type: "application/json;charset=utf-8" });
 }
 
 function saveLedgerFile(file: File) {
