@@ -87,6 +87,10 @@ export function WorkPages({
         editing={editing}
         savedNote={editing ? "" : saved}
         canDelete={canDelete}
+        onCancelEdit={() => {
+          setEditing(null);
+          setSaved("");
+        }}
         onSave={async (row, isEdit) => {
           const codes: PermissionCode[] = isEdit ? ["record.edit"] : ["record.create"];
           if (!guard(isEdit ? "บันทึกการแก้ไข" : "บันทึกลงทะเบียน", codes)) return false;
@@ -157,6 +161,7 @@ export function ledgerStats(rows: WorkRow[] | null) {
     total: rows?.length ?? null,
     next: rows ? `${lab.n}/${lab.yy}` : null,
     nextField: rows ? `${field.n}/${field.yy}` : null,
+    duePress: rows ? rows.filter((row) => row.place === "lab" && pressDue(row)).length : 0,
   };
 }
 
@@ -168,6 +173,7 @@ function FillForm({
   savedNote,
   ready,
   canDelete,
+  onCancelEdit,
   onSave,
   onDelete,
 }: {
@@ -178,6 +184,7 @@ function FillForm({
   savedNote: string;
   ready: boolean;
   canDelete: boolean;
+  onCancelEdit: () => void;
   onSave: (row: WorkRow, isEdit: boolean) => boolean | Promise<boolean>;
   onDelete: (row: WorkRow) => boolean | Promise<boolean>;
 }) {
@@ -348,7 +355,40 @@ function FillForm({
   return (
     <form onSubmit={submit} className="grid items-start gap-4 lg:grid-cols-2">
       <section className="min-w-0 rounded-xl border border-line bg-surface p-4 md:p-5">
-        <h2 className="text-xl font-semibold text-ink">บันทึกข้อมูลการทดสอบ</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold text-ink">บันทึกข้อมูลการทดสอบ</h2>
+          {!draft.id && rows.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                const source = (draft.book ? rows.find((item) => item.place === draft.book) : undefined) ?? rows[0];
+                if (!source) return;
+                const targetBook = draft.book || source.place;
+                const yy = yearPair(draft.recv || todayIso()) || yearPair(todayIso());
+                const next = nextSerial(rows, targetBook, yy);
+                setLabTouched(false);
+                setDraft((current) => ({
+                  ...current,
+                  book: targetBook,
+                  lab: String(next.n),
+                  yy: next.yy,
+                  doc: source.doc,
+                  no: source.no,
+                  proj: source.proj,
+                  loc: source.loc,
+                  district: source.district,
+                  who: source.who,
+                  shop: source.shop,
+                  fieldOn: targetBook === "field",
+                }));
+                setStatus(`ดึงข้อมูลหน่วยงาน/สัญญาจาก ${source.place === "field" ? "Field" : "Lab"} ${labCode(source)} แล้ว`);
+              }}
+              className="min-h-10 rounded-lg border border-line bg-bg px-3 text-xs font-semibold text-primary hover:border-primary"
+            >
+              ดึงข้อมูลจากรายการล่าสุด
+            </button>
+          ) : null}
+        </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {([
             ["lab", "ทดสอบในห้อง"],
@@ -719,6 +759,15 @@ function FillForm({
             <button type="submit" disabled={saving || !ready} className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-40">
               {saving ? "กำลังบันทึก" : ready ? (draft.id ? "บันทึกการแก้ไข" : "บันทึกลงทะเบียน") : "กำลังเปิดทะเบียน"}
             </button>
+            {draft.id ? (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                className="min-h-11 rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink"
+              >
+                ยกเลิกการแก้ไข
+              </button>
+            ) : null}
             {draft.id && canDelete ? (
               askDelete ? (
                 <>
@@ -916,6 +965,7 @@ function RegistryPage({
     return rows
       .filter((row) => row.place === place)
       .filter((row) => {
+        if (bucket === "press") return place === "lab" && pressDue(row);
         const kind = approvalOf(row.approved);
         if (bucket === "pending") return kind === "pending";
         if (bucket === "approved") return kind === "approved";
@@ -951,8 +1001,9 @@ function RegistryPage({
             ["approved", "อนุมัติแล้ว"],
             ["cancelled", "ยกเลิก"],
             ["other", "อื่นๆ"],
+            ...(place === "lab" ? ([["press", `ถึงกำหนดกดคอนกรีต${duePress ? ` (${duePress.toLocaleString("th-TH")})` : ""}`]] as [string, string][]) : []),
           ].map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={bucket === id} onClick={() => { setBucket(id!); setPage(0); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${bucket === id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}>
+            <button key={id} type="button" aria-pressed={bucket === id} onClick={() => { setBucket(id!); setPage(0); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${bucket === id ? "bg-primary text-primary-fg" : id === "press" && duePress > 0 ? "bg-danger-bg text-danger" : "bg-bg text-ink"}`}>
               {label}
             </button>
           ))}
@@ -2364,12 +2415,13 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const [pendingImport, setPendingImport] = useState<{ rows: WorkRow[]; added: number; updated: number; docs: DocFile[]; docsAdded: number } | null>(null);
   const [askWipe, setAskWipe] = useState(false);
   const [askRestore, setAskRestore] = useState(false);
-  const [backup] = useState(readBackupInfo());
-  const [drill, setDrill] = useState(readRecoveryDrill());
+  const [pickAll, setPickAll] = useState(false);
+  const [backup, setBackup] = useState(readBackupInfo);
+  const [drill, setDrill] = useState(readRecoveryDrill);
   const fileRef = useRef<HTMLInputElement>(null);
-  const ranged = Boolean(from && to && from <= to);
-  const bad = Boolean(from && to && from > to);
-  const dated = useMemo(() => rows.filter((row) => rowOnDate(row, "recv", from, to)), [rows, from, to]);
+  const ranged = pickAll || Boolean(from && to && from <= to);
+  const bad = !pickAll && Boolean(from && to && from > to);
+  const dated = useMemo(() => (pickAll ? rows : rows.filter((row) => rowOnDate(row, "recv", from, to))), [rows, from, to, pickAll]);
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     return rows.filter((row) => {
@@ -2389,7 +2441,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const exportRows = dated;
   function openExport() {
     if (bad || busy || !ranged || exportRows.length === 0) return;
-    setFileName(suggestedExportName(from, to));
+    setFileName(pickAll ? suggestedExportName("", todayIso()) : suggestedExportName(from, to));
     setExportNote("");
     setExportOpen(true);
   }
@@ -2441,6 +2493,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
       docsOk = results.every(Boolean);
     }
     setPendingImport(null);
+    if (ok) setBackup(readBackupInfo());
     setImportNote(
       ok
         ? `นำเข้าแล้ว เพิ่ม ${next.added.toLocaleString("th-TH")} อัปเดต ${next.updated.toLocaleString("th-TH")}${next.docsAdded ? (docsOk ? ` · ลิงก์เอกสาร ${next.docsAdded.toLocaleString("th-TH")}` : " (บันทึกลิงก์เอกสารบางรายการไม่ได้)") : ""}`
@@ -2488,9 +2541,47 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
               </button>
             ))}
           </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={pickAll}
+              onClick={() => {
+                setPickAll((prev) => !prev);
+                setFrom("");
+                setTo("");
+              }}
+              className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${pickAll ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
+            >
+              ทั้งหมด ({rows.length.toLocaleString("th-TH")})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const span = dateSpan("month");
+                setPickAll(false);
+                setFrom(span.from);
+                setTo(span.to);
+              }}
+              className="min-h-10 rounded-lg bg-bg px-3 text-xs font-semibold text-ink"
+            >
+              เดือนนี้
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const span = dateSpan("year");
+                setPickAll(false);
+                setFrom(span.from);
+                setTo(span.to);
+              }}
+              className="min-h-10 rounded-lg bg-bg px-3 text-xs font-semibold text-ink"
+            >
+              ปีนี้
+            </button>
+          </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <DateField label="วันตั้งแต่" value={from} onChange={setFrom} />
-            <DateField label="วันถึง" value={to} onChange={setTo} />
+            <DateField label="วันตั้งแต่" value={from} onChange={(value) => { setPickAll(false); setFrom(value); }} />
+            <DateField label="วันถึง" value={to} onChange={(value) => { setPickAll(false); setTo(value); }} />
           </div>
         </div>
         <p className="mt-2 text-sm text-muted">
@@ -2500,7 +2591,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
           {drill ? (drill.ok ? `ทดสอบกู้คืนแล้ว ${backupWhen(drill.at)} กู้ได้ ${drill.count.toLocaleString("th-TH")} รายการ และข้อมูลจริงไม่เปลี่ยน` : `ทดสอบกู้คืนไม่ผ่าน ${drill.issue}`) : "ยังไม่ได้ทดสอบกู้คืน ระบบจะทดสอบเองทุก 7 วัน"}
         </p>
         <p className="mt-2 text-sm text-muted">
-          {bad ? "วันตั้งแต่ต้องไม่หลังวันถึง" : ranged ? `คัดลอกหรือลบตามวันรับเอกสาร ${spanText(from, to)} · ${exportRows.length.toLocaleString("th-TH")} รายการ` : "ระบุวันตั้งแต่และวันถึง ก่อนคัดลอกหรือลบ"}
+          {bad ? "วันตั้งแต่ต้องไม่หลังวันถึง" : pickAll ? `เลือกทั้งหมด · ${exportRows.length.toLocaleString("th-TH")} รายการ` : ranged ? `คัดลอกหรือลบตามวันรับเอกสาร ${spanText(from, to)} · ${exportRows.length.toLocaleString("th-TH")} รายการ` : "ระบุวันตั้งแต่และวันถึง หรือกด \"ทั้งหมด\" ก่อนคัดลอกฐานข้อมูล"}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("PDF"); void printSummary(filtered).then((ok) => { setBusy(""); setImportNote(ok ? "ดาวน์โหลด สรุปงาน.pdf แล้ว" : "สร้าง PDF ไม่ได้"); }); }} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink disabled:opacity-40">
@@ -2526,7 +2617,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
               </button>
             ) : null}
             {canDelete ? (
-              <button type="button" disabled={!ranged || exportRows.length === 0} onClick={() => setAskWipe(true)} className="min-h-11 rounded-lg border border-danger px-4 text-sm font-semibold text-danger disabled:opacity-40">
+              <button type="button" disabled={pickAll || !ranged || exportRows.length === 0} onClick={() => setAskWipe(true)} className="min-h-11 rounded-lg border border-danger px-4 text-sm font-semibold text-danger disabled:opacity-40">
                 ลบฐานข้อมูล
               </button>
             ) : null}
@@ -2558,6 +2649,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
                     }
                     const ok = await onWipe(shot);
                     setAskRestore(false);
+                    if (ok) setBackup(readBackupInfo());
                     setImportNote(ok ? `กู้คืนแล้ว ${shot.length.toLocaleString("th-TH")} รายการ` : "กู้คืนไม่สำเร็จ");
                   })();
                 }}
@@ -2581,6 +2673,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
                   void (async () => {
                     const ok = await onWipe(rows.filter((row) => !drop.has(row.id)));
                     setAskWipe(false);
+                    if (ok) setBackup(readBackupInfo());
                     setImportNote(ok ? `ลบแล้ว ${drop.size.toLocaleString("th-TH")} รายการ` : "ลบฐานข้อมูลไม่สำเร็จ");
                   })();
                 }}

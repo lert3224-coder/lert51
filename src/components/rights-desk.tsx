@@ -71,28 +71,6 @@ export function RightsDesk() {
   const [rightsPin, setRightsPin] = useState("");
   const [rightsError, setRightsError] = useState("");
   const pendingOlder = useRef<WorkRow[]>([]);
-  const cloudEnabledRef = useRef(false);
-  const cloudVersionRef = useRef(0);
-  const savingCloudRef = useRef(false);
-
-  async function pushToCloud(rows: WorkRow[]): Promise<boolean> {
-    try {
-      const res = await fetch("/api/ledger", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ rows }),
-      });
-      if (!res.ok) return false;
-      const data = (await res.json()) as { ok?: boolean; version?: number };
-      if (data.ok && typeof data.version === "number") {
-        cloudVersionRef.current = data.version;
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }
 
   function openFirst(rows: WorkRow[]) {
     const ready = applyJournal(rows.map(normalizeRow));
@@ -140,12 +118,8 @@ export function RightsDesk() {
 
   useEffect(() => {
     let gone = false;
-    const LEDGER_SIG_KEY = "lert51_ledger_sig";
-    const readSig = (res: Response) =>
-      res.headers.get("etag") ?? res.headers.get("last-modified") ?? res.headers.get("content-length") ?? "";
-
     async function pullRest(base: WorkRow[]) {
-      const response = await fetch("/ledger-rest.json", { cache: "no-store" });
+      const response = await fetch("/ledger-rest.json");
       if (!response.ok || gone) return;
       const extra = ((await response.json()) as WorkRow[]).map(normalizeRow).filter((row) => !yearAtMost(row, 2567));
       const rank = (yy: string) => (/^\d{2}$/.test(yy) ? 100 - Number(yy) : 9);
@@ -165,36 +139,13 @@ export function RightsDesk() {
       noteBaseline(merged);
       await saveLedger(merged);
     }
-
-    async function fetchAndApplyFresh(expectedSig?: string) {
-      const response = await fetch("/ledger-now.json", { cache: "no-store" });
-      if (!response.ok) throw new Error("ledger");
-      const sig = readSig(response) || expectedSig || "";
-      const now = withoutOldYears(((await response.json()) as WorkRow[]).map(normalizeRow)).rows;
-      if (gone) return;
-      openFirst(now);
-      if (expectedSig !== undefined) {
-        await saveLedger(now, true);
-      } else {
-        await seedLedger(now);
-      }
-      if (sig) localStorage.setItem(LEDGER_SIG_KEY, sig);
-      markOldYearsDrop();
-      await pullRest(now);
-      if (!gone && expectedSig !== undefined) {
-        setNotice("อัปเดตฐานข้อมูลใหม่จากเซิร์ฟเวอร์แล้ว");
-      }
-    }
-
     (async () => {
-      let localRows: WorkRow[] = [];
       try {
         const cached = await loadLedger();
         if (gone) return;
         if (cached?.length) {
           const dropped = withoutOldYears(cached);
           const ready = openFirst(dropped.rows);
-          localRows = ready;
           if (dropped.removed) {
             const ok = await saveLedger(dropped.rows, true);
             if (ok) markOldYearsDrop();
@@ -204,95 +155,24 @@ export function RightsDesk() {
           }
           const hasOlder = ready.some((row) => row.yy === "63" || row.yy === "64" || row.yy === "65" || row.yy === "66" || row.yy === "67");
           if (!hasOlder) await pullRest(dropped.rows);
-
-          try {
-            const head = await fetch("/ledger-now.json", { method: "HEAD", cache: "no-store" });
-            if (head.ok && !gone) {
-              const sig = readSig(head);
-              const prevSig = localStorage.getItem(LEDGER_SIG_KEY);
-              if (sig && sig !== prevSig) {
-                await fetchAndApplyFresh(sig);
-              }
-            }
-          } catch {
-            // Keep cached data when offline or HEAD check fails.
-          }
-        } else {
-          await fetchAndApplyFresh();
-          const seeded = await loadLedger();
-          if (seeded?.length) localRows = seeded;
+          return;
         }
+        const response = await fetch("/ledger-now.json");
+        if (!response.ok) throw new Error("ledger");
+        const now = withoutOldYears(((await response.json()) as WorkRow[]).map(normalizeRow)).rows;
+        if (gone) return;
+        openFirst(now);
+        await seedLedger(now);
+        markOldYearsDrop();
+        await pullRest(now);
       } catch {
         if (gone) return;
         stampLedger([]);
         setLedger([]);
       }
-
-      if (gone) return;
-      try {
-        const res = await fetch("/api/ledger", { cache: "no-store" });
-        if (!res.ok || gone) return;
-        const data = (await res.json()) as {
-          ok?: boolean;
-          empty?: boolean;
-          version?: number;
-          rows?: WorkRow[];
-        };
-        if (!data.ok || gone) return;
-        cloudEnabledRef.current = true;
-        if (data.empty) {
-          if (localRows.length) {
-            await pushToCloud(localRows);
-          }
-          return;
-        }
-        if (Array.isArray(data.rows) && typeof data.version === "number") {
-          const cloudRows = withoutOldYears(data.rows.map(normalizeRow)).rows;
-          cloudVersionRef.current = data.version;
-          await saveLedger(cloudRows, true);
-          if (!gone) openFirst(cloudRows);
-        }
-      } catch {
-        // Cloud DB not configured or unreachable; stay in local mode.
-      }
     })();
-
-    const pollTimer = window.setInterval(async () => {
-      if (gone || !cloudEnabledRef.current || savingCloudRef.current) return;
-      if (document.visibilityState !== "visible") return;
-      try {
-        const res = await fetch(`/api/ledger?version=${cloudVersionRef.current}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || gone) return;
-        const data = (await res.json()) as {
-          ok?: boolean;
-          unchanged?: boolean;
-          version?: number;
-          rows?: WorkRow[];
-        };
-        if (!data.ok || data.unchanged || gone) return;
-        if (
-          Array.isArray(data.rows) &&
-          typeof data.version === "number" &&
-          data.version !== cloudVersionRef.current
-        ) {
-          const fresh = withoutOldYears(data.rows.map(normalizeRow)).rows;
-          cloudVersionRef.current = data.version;
-          await saveLedger(fresh, true);
-          if (!gone) {
-            openFirst(fresh);
-            setNotice("ซิงก์ข้อมูลล่าสุดจากระบบกลางแล้ว");
-          }
-        }
-      } catch {
-        // Ignore transient polling errors.
-      }
-    }, 5000);
-
     return () => {
       gone = true;
-      window.clearInterval(pollTimer);
     };
   }, []);
 
@@ -375,29 +255,42 @@ export function RightsDesk() {
   const openMenus = MENUS.filter((item) => allows(user, item.requires));
   const current = openMenus.some((item) => item.id === menu) ? menu : (openMenus[0]?.id ?? "none");
 
-  const counts = ledgerStats(ledger);
+  const counts = useMemo(() => ledgerStats(ledger), [ledger]);
 
   return (
     <div className="min-h-screen bg-bg text-ink">
       <div className="h-1.5 bg-primary" />
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3 px-4 py-4 text-center md:px-6">
-          <div className="flex flex-col items-center gap-2">
-            <Mark />
-            <div>
-              <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
-              <p className="text-sm text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-3 md:px-6">
+          <div className="flex flex-col items-center justify-between gap-3 text-center md:flex-row md:text-left">
+            <div className="flex flex-col items-center gap-2.5 md:flex-row">
+              <Mark />
+              <div>
+                <h1 className="text-lg font-semibold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                <p className="text-xs text-muted md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+              </div>
+            </div>
+            <div className="flex flex-col items-center gap-1.5 md:items-end">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+                <span className="font-semibold">{user.name}</span>
+                <span className="text-muted">· {roleById(user.roleId)?.label}</span>
+                <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-semibold" aria-expanded={switching}>
+                  สลับผู้ใช้
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+                <span>ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
+                <span aria-hidden="true">·</span>
+                <span>Lab ถัดไป {counts.next ?? "…"}</span>
+                <span aria-hidden="true">·</span>
+                <span>Field ถัดไป {counts.nextField ?? "…"}</span>
+                <span className="hidden sm:inline" aria-hidden="true">·</span>
+                <span className="hidden sm:inline">ใช้ออฟไลน์ได้</span>
+              </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-            <span className="font-semibold">{user.name}</span>
-            <span className="text-muted">· {roleById(user.roleId)?.label}</span>
-            <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-11 rounded-lg border border-line bg-surface px-4 text-sm font-semibold" aria-expanded={switching}>
-              สลับผู้ใช้
-            </button>
-          </div>
           {switching ? (
-            <div className="flex w-full max-w-xl flex-col items-center gap-3">
+            <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 pt-1">
               <div className="flex flex-wrap justify-center gap-2">
                 {db.users.filter((item) => item.active).map((item) => (
                   <button
@@ -432,14 +325,6 @@ export function RightsDesk() {
               ) : null}
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
-            <span>ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
-            <span aria-hidden="true">·</span>
-            <span>Lab ถัดไป {counts.next ?? "…"}</span>
-            <span aria-hidden="true">·</span>
-            <span>Field ถัดไป {counts.nextField ?? "…"}</span>
-          </div>
-          <p className="text-sm text-muted">เปิดครั้งแรกเมื่อมีเน็ต ครั้งถัดไปใช้ได้แม้ไม่มีเน็ต</p>
         </div>
         <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 pb-3 md:px-6">
           {openMenus.map((item) => (
@@ -457,9 +342,14 @@ export function RightsDesk() {
                   setRightsError("");
                 }
               }}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.id === "lab" && counts.duePress > 0 ? (
+                <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${current === item.id ? "bg-white/20 text-primary-fg" : "bg-danger-bg text-danger"}`}>
+                  {counts.duePress.toLocaleString("th-TH")}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
@@ -489,14 +379,6 @@ export function RightsDesk() {
                 setLedger(next);
                 const ok = await saveLedger(next);
                 if (!ok) setNotice("บันทึกไม่ลงเครื่อง ลองอีกครั้ง");
-                if (cloudEnabledRef.current) {
-                  savingCloudRef.current = true;
-                  const cloudOk = await pushToCloud(next);
-                  savingCloudRef.current = false;
-                  if (!cloudOk) {
-                    setNotice("บันทึกลงเครื่องแล้ว แต่ซิงก์ขึ้นระบบกลางไม่สำเร็จ");
-                  }
-                }
                 return ok;
               }}
             />
