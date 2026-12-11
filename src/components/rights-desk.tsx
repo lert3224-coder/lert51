@@ -513,27 +513,31 @@ export function RightsDesk() {
     <div className="min-h-screen text-ink">
       <header className="relative overflow-hidden bg-gradient-to-br from-[#094438] via-[#0d5c4c] to-[#137a65] pb-12 pt-5 text-white shadow-sm">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.12),transparent_60%)]" />
-          <svg className="absolute inset-0 size-full opacity-[0.08]" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <pattern id="eng-grid" width="36" height="36" patternUnits="userSpaceOnUse">
-                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="white" strokeWidth="0.8" />
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#eng-grid)" />
-          </svg>
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.14),transparent_58%)]" />
           <svg
-            viewBox="0 0 1440 200"
+            viewBox="0 0 1440 260"
             preserveAspectRatio="none"
-            className="absolute bottom-0 left-0 h-32 w-full opacity-[0.14]"
+            className="absolute bottom-0 left-0 h-44 w-full md:h-52"
           >
             <path
-              d="M0,110 C240,170 480,50 720,110 C960,170 1200,70 1440,120 L1440,200 L0,200 Z"
-              fill="white"
+              d="M0,96 C260,168 520,32 780,104 C1040,176 1260,64 1440,108 L1440,260 L0,260 Z"
+              fill="#a7f3d0"
+              fillOpacity="0.06"
             />
             <path
-              d="M0,145 C300,90 600,185 900,130 C1150,85 1320,150 1440,135 L1440,200 L0,200 Z"
+              d="M0,132 C320,68 620,188 940,118 C1180,66 1340,148 1440,126 L1440,260 L0,260 Z"
+              fill="#ffffff"
+              fillOpacity="0.08"
+            />
+            <path
+              d="M0,168 C240,218 540,112 840,166 C1120,216 1290,128 1440,164 L1440,260 L0,260 Z"
               fill="#6ee7b7"
+              fillOpacity="0.1"
+            />
+            <path
+              d="M0,204 C360,164 680,238 1020,192 C1220,164 1350,214 1440,198 L1440,260 L0,260 Z"
+              fill="#ffffff"
+              fillOpacity="0.13"
             />
           </svg>
         </div>
