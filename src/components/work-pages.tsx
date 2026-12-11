@@ -427,9 +427,18 @@ function FillForm({
 
   return (
     <form onSubmit={submit} className="grid items-start gap-4 lg:grid-cols-2">
-      <section className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(28,25,21,0.04)] md:p-5">
+      <section className={`min-w-0 rounded-2xl border bg-surface p-4 shadow-[0_2px_10px_rgba(28,25,21,0.04)] md:p-5 ${draft.id ? "border-accent/50" : "border-line"}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-ink">บันทึกข้อมูลการทดสอบ</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-bold text-ink">
+              {draft.id ? "แก้ไขข้อมูลการทดสอบ" : "บันทึกข้อมูลการทดสอบ"}
+            </h2>
+            {draft.id && draft.lab ? (
+              <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-bold text-accent">
+                {draft.book === "field" ? "Field" : "Lab"} {labCode({ lab: draft.lab, yy: draft.yy })}
+              </span>
+            ) : null}
+          </div>
           {!draft.id && rows.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -1135,7 +1144,25 @@ function RegistryPage({
             onTo={(value) => { setTo(value); setPage(0); }}
           />
         </FilterPanel>
-        <p className="mt-3 text-sm text-muted">{bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : `${filtered.length.toLocaleString("th-TH")} รายการ`}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted">{bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : `${filtered.length.toLocaleString("th-TH")} รายการ`}</p>
+          {query.trim() || bucket !== "all" || dateMode !== "all" || from || to ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setBucket("all");
+                setDateMode("all");
+                setFrom("");
+                setTo("");
+                setPage(0);
+              }}
+              className="min-h-8 rounded-lg border border-line bg-bg px-2.5 text-xs font-semibold text-muted hover:border-primary hover:text-primary"
+            >
+              ล้างตัวกรองทั้งหมด
+            </button>
+          ) : null}
+        </div>
         {docNote ? <p className="mt-2 text-sm">{docNote}</p> : null}
       </section>
       {duePress > 0 ? (
@@ -2951,13 +2978,28 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
           <span className="sr-only">ค้นหา</span>
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ค้นหา Lab หรือ Field งาน หรือสัญญา" className="min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-primary" />
         </label>
-        {marks.length ? (
-          <div className="mt-3 flex flex-wrap gap-2">
+        {marks.length || pickAll ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {marks.map((mark) => (
-              <button key={mark.label} type="button" onClick={mark.clear} className="min-h-11 rounded-lg bg-tick-bg px-3 text-sm">
+              <button key={mark.label} type="button" onClick={mark.clear} className="min-h-10 rounded-lg bg-tick-bg px-3 text-sm">
                 {mark.label} <span aria-hidden="true">×</span>
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setBook("all");
+                setStatus("all");
+                setQuery("");
+                setWho("");
+                setFrom("");
+                setTo("");
+                setPickAll(false);
+              }}
+              className="min-h-10 rounded-lg border border-line bg-bg px-3 text-xs font-semibold text-muted hover:border-primary hover:text-primary"
+            >
+              ล้างตัวกรองทั้งหมด
+            </button>
           </div>
         ) : null}
         <p className="mt-3 text-sm text-muted">
