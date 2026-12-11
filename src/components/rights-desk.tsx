@@ -513,49 +513,81 @@ export function RightsDesk() {
     <div className="min-h-screen text-ink">
       <header className="relative overflow-hidden bg-gradient-to-br from-[#094438] via-[#0d5c4c] to-[#137a65] pb-12 pt-5 text-white shadow-sm">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          {/* แสงอาทิตย์อุ่นยามเช้าจากด้านบน */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_76%_10%,rgba(254,240,138,0.24),transparent_52%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.12),transparent_58%)]" />
-          {/* ลำแสงอาทิตย์ลอดผ่านหมอก */}
+          {/* แสงอุ่นยามเช้าจากมุมขวาบน */}
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(254,243,199,0.28),transparent_50%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,255,255,0.1),transparent_60%)]" />
+          {/* ท้องฟ้ายามเช้า: ดวงอาทิตย์ + ลำแสงนุ่มนวล + เมฆหมอกธรรมชาติ */}
           <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="absolute inset-0 size-full">
             <defs>
-              <linearGradient id="sun-ray" x1="0.75" y1="0" x2="0.35" y2="1">
-                <stop offset="0%" stopColor="#fef08a" stopOpacity="0.22" />
-                <stop offset="65%" stopColor="#fef9c3" stopOpacity="0.06" />
+              <radialGradient id="morning-sun" cx="0.5" cy="0.5" r="0.5">
+                <stop offset="0%" stopColor="#fffbeb" stopOpacity="0.65" />
+                <stop offset="35%" stopColor="#fef08a" stopOpacity="0.32" />
+                <stop offset="70%" stopColor="#fde68a" stopOpacity="0.1" />
+                <stop offset="100%" stopColor="#fde68a" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="sun-ray-soft" x1="0.8" y1="0" x2="0.3" y2="1">
+                <stop offset="0%" stopColor="#fffbeb" stopOpacity="0.28" />
+                <stop offset="45%" stopColor="#fef08a" stopOpacity="0.12" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
               </linearGradient>
-              <filter id="mist-blur" x="-15%" y="-15%" width="130%" height="130%">
-                <feGaussianBlur stdDeviation="16" />
+              <linearGradient id="cloud-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.26" />
+                <stop offset="60%" stopColor="#ecfdf5" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="cloud-warm" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.28" />
+                <stop offset="65%" stopColor="#ffffff" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <filter id="ray-blur" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="12" />
+              </filter>
+              <filter id="cloud-blur" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="8" />
+              </filter>
+              <filter id="mist-blur" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="22" />
               </filter>
             </defs>
-            {/* ลำแสงเฉียงยามเช้า */}
-            <polygon points="1040,0 1160,0 820,320 620,320" fill="url(#sun-ray)" />
-            <polygon points="1180,0 1280,0 1050,320 900,320" fill="url(#sun-ray)" opacity="0.85" />
-            <polygon points="900,0 980,0 560,320 430,320" fill="url(#sun-ray)" opacity="0.65" />
-            {/* หมอกตอนเช้าฟุ้งช่วงบน-กลาง */}
-            <g filter="url(#mist-blur)">
-              <ellipse cx="240" cy="72" rx="220" ry="38" fill="#ffffff" fillOpacity="0.11" />
-              <ellipse cx="380" cy="95" rx="180" ry="32" fill="#d1fae5" fillOpacity="0.1" />
-              <ellipse cx="1140" cy="64" rx="240" ry="42" fill="#fef3c7" fillOpacity="0.12" />
-              <ellipse cx="960" cy="118" rx="210" ry="34" fill="#ffffff" fillOpacity="0.09" />
-              <ellipse cx="640" cy="138" rx="300" ry="30" fill="#ecfdf5" fillOpacity="0.08" />
+            {/* รัศมีดวงอาทิตย์ยามเช้า */}
+            <circle cx="1160" cy="36" r="190" fill="url(#morning-sun)" />
+            {/* ลำแสงอาทิตย์นุ่มนวลกระจายเฉียง */}
+            <g filter="url(#ray-blur)">
+              <polygon points="1140,0 1200,0 740,320 560,320" fill="url(#sun-ray-soft)" />
+              <polygon points="1175,0 1235,0 980,320 840,320" fill="url(#sun-ray-soft)" opacity="0.9" />
+              <polygon points="1220,0 1290,0 1220,320 1100,320" fill="url(#sun-ray-soft)" opacity="0.7" />
+              <polygon points="1095,0 1140,0 500,320 360,320" fill="url(#sun-ray-soft)" opacity="0.6" />
+              <polygon points="1050,0 1085,0 280,320 160,320" fill="url(#sun-ray-soft)" opacity="0.4" />
             </g>
-            {/* ก้อนเมฆนุ่มลอยช่วงบน-กลาง */}
-            <path
-              d="M90,92 C110,66 156,64 182,80 C200,56 248,54 274,76 C302,68 336,80 344,100 C344,108 86,108 90,92 Z"
-              fill="#ffffff"
-              fillOpacity="0.09"
-            />
-            <path
-              d="M1080,82 C1102,54 1152,50 1182,70 C1204,46 1256,48 1282,72 C1310,64 1348,78 1354,98 C1354,106 1076,104 1080,82 Z"
-              fill="#fef9c3"
-              fillOpacity="0.11"
-            />
-            <path
-              d="M520,124 C544,104 584,104 606,118 C628,98 672,100 694,118 C718,110 752,120 758,136 C758,142 516,140 520,124 Z"
-              fill="#ffffff"
-              fillOpacity="0.07"
-            />
+            {/* หมอกจางลอยคลอช่วงบน-กลาง */}
+            <g filter="url(#mist-blur)">
+              <ellipse cx="260" cy="82" rx="260" ry="44" fill="#ffffff" fillOpacity="0.12" />
+              <ellipse cx="740" cy="126" rx="340" ry="38" fill="#ecfdf5" fillOpacity="0.09" />
+              <ellipse cx="1180" cy="96" rx="260" ry="44" fill="#fef3c7" fillOpacity="0.13" />
+            </g>
+            {/* ก้อนเมฆธรรมชาติฟุ้งนุ่ม (ขอบบนสว่าง ฐานล่างจางกลืนกับหมอก) */}
+            <g filter="url(#cloud-blur)">
+              {/* กลุ่มเมฆซ้าย */}
+              <ellipse cx="170" cy="88" rx="95" ry="28" fill="url(#cloud-grad)" />
+              <circle cx="135" cy="74" r="34" fill="url(#cloud-grad)" />
+              <circle cx="185" cy="64" r="42" fill="url(#cloud-grad)" />
+              <circle cx="235" cy="78" r="30" fill="url(#cloud-grad)" />
+              {/* กลุ่มเมฆกลาง-ซ้าย */}
+              <ellipse cx="470" cy="116" rx="110" ry="24" fill="url(#cloud-grad)" opacity="0.8" />
+              <circle cx="430" cy="104" r="28" fill="url(#cloud-grad)" opacity="0.8" />
+              <circle cx="480" cy="96" r="36" fill="url(#cloud-grad)" opacity="0.8" />
+              <circle cx="530" cy="108" r="26" fill="url(#cloud-grad)" opacity="0.8" />
+              {/* กลุ่มเมฆขวาต้องแสงอาทิตย์ */}
+              <ellipse cx="1220" cy="84" rx="120" ry="30" fill="url(#cloud-warm)" />
+              <circle cx="1165" cy="70" r="36" fill="url(#cloud-warm)" />
+              <circle cx="1225" cy="58" r="46" fill="url(#cloud-warm)" />
+              <circle cx="1285" cy="74" r="32" fill="url(#cloud-warm)" />
+              {/* กลุ่มเมฆกลาง-ขวา */}
+              <ellipse cx="920" cy="128" rx="95" ry="22" fill="url(#cloud-warm)" opacity="0.75" />
+              <circle cx="890" cy="116" r="26" fill="url(#cloud-warm)" opacity="0.75" />
+              <circle cx="935" cy="110" r="32" fill="url(#cloud-warm)" opacity="0.75" />
+            </g>
           </svg>
           {/* คลื่นน้ำชลประทาน 4 ชั้นด้านล่าง */}
           <svg
