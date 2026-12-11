@@ -516,7 +516,8 @@ export function RightsDesk() {
           <div className="flex flex-col items-center text-center">
             <HeroMark />
             <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">ระบบบันทึกข้อมูลการทดสอบวัสดุ</h1>
-            <p className="mt-0.5 text-xs text-emerald-100/85 md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+            <p className="mt-1 text-xs font-semibold text-emerald-50 md:text-sm">สำนักงานชลประทานที่ 8</p>
+            <p className="text-xs text-emerald-100/85 md:text-sm">ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 backdrop-blur-sm md:px-5">
             <div className="flex items-center gap-3.5">
