@@ -513,7 +513,51 @@ export function RightsDesk() {
     <div className="min-h-screen text-ink">
       <header className="relative overflow-hidden bg-gradient-to-br from-[#094438] via-[#0d5c4c] to-[#137a65] pb-12 pt-5 text-white shadow-sm">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.14),transparent_58%)]" />
+          {/* แสงอาทิตย์อุ่นยามเช้าจากด้านบน */}
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_76%_10%,rgba(254,240,138,0.24),transparent_52%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.12),transparent_58%)]" />
+          {/* ลำแสงอาทิตย์ลอดผ่านหมอก */}
+          <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="absolute inset-0 size-full">
+            <defs>
+              <linearGradient id="sun-ray" x1="0.75" y1="0" x2="0.35" y2="1">
+                <stop offset="0%" stopColor="#fef08a" stopOpacity="0.22" />
+                <stop offset="65%" stopColor="#fef9c3" stopOpacity="0.06" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <filter id="mist-blur" x="-15%" y="-15%" width="130%" height="130%">
+                <feGaussianBlur stdDeviation="16" />
+              </filter>
+            </defs>
+            {/* ลำแสงเฉียงยามเช้า */}
+            <polygon points="1040,0 1160,0 820,320 620,320" fill="url(#sun-ray)" />
+            <polygon points="1180,0 1280,0 1050,320 900,320" fill="url(#sun-ray)" opacity="0.85" />
+            <polygon points="900,0 980,0 560,320 430,320" fill="url(#sun-ray)" opacity="0.65" />
+            {/* หมอกตอนเช้าฟุ้งช่วงบน-กลาง */}
+            <g filter="url(#mist-blur)">
+              <ellipse cx="240" cy="72" rx="220" ry="38" fill="#ffffff" fillOpacity="0.11" />
+              <ellipse cx="380" cy="95" rx="180" ry="32" fill="#d1fae5" fillOpacity="0.1" />
+              <ellipse cx="1140" cy="64" rx="240" ry="42" fill="#fef3c7" fillOpacity="0.12" />
+              <ellipse cx="960" cy="118" rx="210" ry="34" fill="#ffffff" fillOpacity="0.09" />
+              <ellipse cx="640" cy="138" rx="300" ry="30" fill="#ecfdf5" fillOpacity="0.08" />
+            </g>
+            {/* ก้อนเมฆนุ่มลอยช่วงบน-กลาง */}
+            <path
+              d="M90,92 C110,66 156,64 182,80 C200,56 248,54 274,76 C302,68 336,80 344,100 C344,108 86,108 90,92 Z"
+              fill="#ffffff"
+              fillOpacity="0.09"
+            />
+            <path
+              d="M1080,82 C1102,54 1152,50 1182,70 C1204,46 1256,48 1282,72 C1310,64 1348,78 1354,98 C1354,106 1076,104 1080,82 Z"
+              fill="#fef9c3"
+              fillOpacity="0.11"
+            />
+            <path
+              d="M520,124 C544,104 584,104 606,118 C628,98 672,100 694,118 C718,110 752,120 758,136 C758,142 516,140 520,124 Z"
+              fill="#ffffff"
+              fillOpacity="0.07"
+            />
+          </svg>
+          {/* คลื่นน้ำชลประทาน 4 ชั้นด้านล่าง */}
           <svg
             viewBox="0 0 1440 260"
             preserveAspectRatio="none"
