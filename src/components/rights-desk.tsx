@@ -3,12 +3,15 @@ import {
   ArrowLeftRight,
   BarChart3,
   ClipboardList,
+  Cloud,
+  CloudOff,
   FileText,
   FlaskConical,
   FolderOpen,
   Lock,
   MapPin,
   PencilLine,
+  RefreshCw,
   Shield,
   ShieldCheck,
   User,
@@ -36,6 +39,7 @@ import {
 import { hashPin, makeSalt, pinShapeOk } from "@/lib/rights/pin";
 import { WorkPages, ledgerStats } from "@/components/work-pages";
 import { normalizeRow, yearAtMost, type WorkRow } from "@/lib/work/model";
+import { pushLedgerChangesToCloud, syncLedgerWithCloud, type CloudSyncState } from "@/lib/work/cloud-sync";
 import { applyJournal, backupLedger, loadLedger, markOldYearsDrop, noteBaseline, oldYearsDropDone, recoveryDrillDue, saveLedger, seedLedger, stampLedger, testRecovery, withoutOldYears } from "@/lib/work/store";
 
 const DB_KEY = "boon-rights-db-v1";
@@ -94,7 +98,40 @@ export function RightsDesk() {
   const [rightsOpen, setRightsOpen] = useState(false);
   const [rightsPin, setRightsPin] = useState("");
   const [rightsError, setRightsError] = useState("");
+  const [cloudState, setCloudState] = useState<CloudSyncState>("idle");
+  const [cloudAt, setCloudAt] = useState(0);
   const pendingOlder = useRef<WorkRow[]>([]);
+  const ledgerRef = useRef<WorkRow[] | null>(null);
+  const syncBusyRef = useRef(false);
+
+  useEffect(() => {
+    ledgerRef.current = ledger;
+  }, [ledger]);
+
+  async function runCloudSync(baseRows?: WorkRow[]) {
+    const source = baseRows ?? ledgerRef.current;
+    if (syncBusyRef.current || !source) return;
+    syncBusyRef.current = true;
+    setCloudState("syncing");
+    try {
+      const res = await syncLedgerWithCloud(source);
+      if (res.changed) {
+        const waiting = pendingOlder.current;
+        pendingOlder.current = [];
+        const have = new Set(res.rows.map((row) => row.id));
+        const merged = waiting.length ? [...res.rows, ...waiting.filter((row) => !have.has(row.id))] : res.rows;
+        ledgerRef.current = merged;
+        setLedger(merged);
+        stampLedger(merged);
+        noteBaseline(merged);
+        await saveLedger(merged);
+      }
+      setCloudState(res.status);
+      if (res.updatedAt) setCloudAt(res.updatedAt);
+    } finally {
+      syncBusyRef.current = false;
+    }
+  }
 
   function openFirst(rows: WorkRow[]) {
     const ready = applyJournal(rows.map(normalizeRow));
@@ -188,6 +225,7 @@ export function RightsDesk() {
           }
           const hasOlder = ready.some((row) => row.yy === "63" || row.yy === "64" || row.yy === "65" || row.yy === "66" || row.yy === "67");
           if (!hasOlder) await pullRest(dropped.rows);
+          if (!gone) void runCloudSync(ledgerRef.current ?? ready);
           return;
         }
         const response = await fetch("/ledger-now.json");
@@ -198,6 +236,7 @@ export function RightsDesk() {
         await seedLedger(now);
         markOldYearsDrop();
         await pullRest(now);
+        if (!gone) void runCloudSync(ledgerRef.current ?? now);
       } catch {
         if (gone) return;
         stampLedger([]);
@@ -206,6 +245,22 @@ export function RightsDesk() {
     })();
     return () => {
       gone = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncIfVisible = () => {
+      if (document.visibilityState === "visible") void runCloudSync();
+    };
+    const timer = window.setInterval(syncIfVisible, 30000);
+    window.addEventListener("focus", syncIfVisible);
+    window.addEventListener("online", syncIfVisible);
+    document.addEventListener("visibilitychange", syncIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", syncIfVisible);
+      window.removeEventListener("online", syncIfVisible);
+      document.removeEventListener("visibilitychange", syncIfVisible);
     };
   }, []);
 
@@ -747,10 +802,44 @@ export function RightsDesk() {
           </div>
         </div>
         <div className="mt-5">
-          <p className="mb-3 flex items-center gap-2 text-sm font-bold text-ink md:text-base">
-            <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
-            <span>เมนูหลัก</span>
-          </p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-bold text-ink md:text-base">
+              <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
+              <span>เมนูหลัก</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void runCloudSync()}
+              disabled={cloudState === "syncing"}
+              title="กดเพื่อซิงก์ข้อมูลออนไลน์กับเครื่องอื่นทันที"
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
+                cloudState === "error"
+                  ? "border-danger/40 bg-danger/10 text-danger"
+                  : cloudState === "offline"
+                    ? "border-amber-300 bg-amber-50 text-amber-800"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              }`}
+            >
+              {cloudState === "offline" ? (
+                <CloudOff className="size-3.5" />
+              ) : cloudState === "syncing" ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <Cloud className="size-3.5" />
+              )}
+              <span>
+                {cloudState === "syncing"
+                  ? "กำลังซิงก์..."
+                  : cloudState === "offline"
+                    ? "ออฟไลน์"
+                    : cloudState === "error"
+                      ? "ซิงก์ไม่สำเร็จ (แตะลองใหม่)"
+                      : cloudAt
+                        ? `ซิงก์ออนไลน์แล้ว ${new Date(cloudAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`
+                        : "ซิงก์ออนไลน์"}
+              </span>
+            </button>
+          </div>
           <nav className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {topMenus.map((item) => (
               <button
@@ -877,13 +966,19 @@ export function RightsDesk() {
               }}
               canDelete={allows(user, ["record.delete"])}
               onChange={async (rows) => {
+                const prev = ledgerRef.current ?? rows;
                 const waiting = pendingOlder.current;
                 pendingOlder.current = [];
                 const have = new Set(rows.map((row) => row.id));
                 const next = waiting.length ? [...rows, ...waiting.filter((row) => !have.has(row.id))] : rows;
+                ledgerRef.current = next;
                 setLedger(next);
                 const ok = await saveLedger(next);
                 if (!ok) setNotice("บันทึกไม่ลงเครื่อง ลองอีกครั้ง");
+                void pushLedgerChangesToCloud(prev, next).then((res) => {
+                  setCloudState(res.status);
+                  if (res.updatedAt) setCloudAt(res.updatedAt);
+                });
                 return ok;
               }}
             />
