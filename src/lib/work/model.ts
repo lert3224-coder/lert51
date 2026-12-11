@@ -152,18 +152,28 @@ function thaiMonth(name: string) {
 const DATE_EXTRAS = ["sample", "radio", "mixR", "p7", "p28"];
 
 export function normalizeRow<T extends WorkRow>(row: T): T {
-  const extra = { ...row.extra };
+  const mats = row.mats && typeof row.mats === "object" ? { ...row.mats } : {};
+  const extra = row.extra && typeof row.extra === "object" ? { ...row.extra } : {};
   for (const key of DATE_EXTRAS) {
     const iso = extra[key] ? thaiToIso(extra[key]) : "";
     if (iso) extra[key] = iso;
   }
+  const rawPoints = Array.isArray(row.points)
+    ? row.points
+    : row.points && typeof row.points === "object"
+      ? (Object.values(row.points) as WorkPoint[])
+      : [];
+  const recv = row.recv || "";
+  const approved = row.approved || "";
+  const cylDate = row.cylDate || "";
   return {
     ...row,
-    recv: thaiToIso(row.recv) || row.recv,
-    approved: thaiToIso(row.approved) || row.approved,
-    cylDate: thaiToIso(row.cylDate) || row.cylDate,
+    recv: thaiToIso(recv) || recv,
+    approved: thaiToIso(approved) || approved,
+    cylDate: thaiToIso(cylDate) || cylDate,
+    mats,
     extra,
-    points: row.points.map((point) => ({ ...point, date: thaiToIso(point.date) || point.date })),
+    points: rawPoints.map((point) => ({ ...point, date: thaiToIso(point?.date || "") || point?.date || "" })),
   };
 }
 
