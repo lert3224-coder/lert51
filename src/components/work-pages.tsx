@@ -9,6 +9,7 @@ import {
   PROVINCES,
   SHOPS,
   TESTERS,
+  addIsoDays,
   approvalOf,
   approvalText,
   chips,
@@ -970,6 +971,15 @@ function pressDue(row: WorkRow) {
   return kind !== "approved" && kind !== "cancelled";
 }
 
+function pressSoon(row: WorkRow) {
+  const due = pressDate(row);
+  const today = todayIso();
+  if (!due || due <= today) return false;
+  const kind = approvalOf(row.approved);
+  if (kind === "approved" || kind === "cancelled") return false;
+  return due <= addIsoDays(today, 3);
+}
+
 function pressLate(row: WorkRow) {
   if (!pressDue(row)) return 0;
   return waitDays(pressDate(row)) ?? 0;
@@ -1021,6 +1031,7 @@ function RegistryPage({
       .filter((row) => row.place === place)
       .filter((row) => {
         if (bucket === "press") return place === "lab" && pressDue(row);
+        if (bucket === "soon") return place === "lab" && pressSoon(row);
         const kind = approvalOf(row.approved);
         if (bucket === "pending") return kind === "pending";
         if (bucket === "approved") return kind === "approved";
@@ -1042,6 +1053,7 @@ function RegistryPage({
   const dueRows = place === "lab" ? rows.filter((row) => row.place === "lab" && pressDue(row)) : [];
   const duePress = dueRows.length;
   const repeatPress = dueRows.filter((row) => pressLate(row) >= 1).length;
+  const soonPress = place === "lab" ? rows.filter((row) => row.place === "lab" && pressSoon(row)).length : 0;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const safe = Math.min(page, pages - 1);
   const slice = filtered.slice(safe * PAGE, safe * PAGE + PAGE);
@@ -1056,9 +1068,28 @@ function RegistryPage({
             ["approved", "อนุมัติแล้ว"],
             ["cancelled", "ยกเลิก"],
             ["other", "อื่นๆ"],
-            ...(place === "lab" ? ([["press", `ถึงกำหนดกดคอนกรีต${duePress ? ` (${duePress.toLocaleString("th-TH")})` : ""}`]] as [string, string][]) : []),
+            ...(place === "lab"
+              ? ([
+                  ["press", `ถึงกำหนดกดคอนกรีต${duePress ? ` (${duePress.toLocaleString("th-TH")})` : ""}`],
+                  ["soon", `ใกล้กดใน 3 วัน${soonPress ? ` (${soonPress.toLocaleString("th-TH")})` : ""}`],
+                ] as [string, string][])
+              : []),
           ].map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={bucket === id} onClick={() => { setBucket(id!); setPage(0); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${bucket === id ? "bg-primary text-primary-fg" : id === "press" && duePress > 0 ? "bg-danger-bg text-danger" : "bg-bg text-ink"}`}>
+            <button
+              key={id}
+              type="button"
+              aria-pressed={bucket === id}
+              onClick={() => { setBucket(id!); setPage(0); }}
+              className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${
+                bucket === id
+                  ? "bg-primary text-primary-fg"
+                  : id === "press" && duePress > 0
+                    ? "bg-danger-bg text-danger"
+                    : id === "soon" && soonPress > 0
+                      ? "bg-[#fcf6e3] text-[#7a5a12]"
+                      : "bg-bg text-ink"
+              }`}
+            >
               {label}
             </button>
           ))}
@@ -1086,6 +1117,11 @@ function RegistryPage({
         <p className="rounded-xl border border-danger/30 bg-danger-bg px-4 py-3 text-sm font-semibold">
           <span className="press-due">แจ้งเตือน กดแท่งคอนกรีตได้แล้ว {duePress.toLocaleString("th-TH")} รายการ</span>
           {repeatPress > 0 ? <span className="mt-1 block">แจ้งเตือนซ้ำ {repeatPress.toLocaleString("th-TH")} รายการ ที่เลยวันกดแล้วและยังไม่อนุมัติ ระบบเตือนซ้ำทุกวัน</span> : null}
+        </p>
+      ) : null}
+      {soonPress > 0 ? (
+        <p className="rounded-xl border border-[#e6d5a8] bg-[#fcf6e3] px-4 py-2.5 text-sm font-semibold text-[#7a5a12]">
+          ใกล้ครบกำหนดกดแท่งคอนกรีตภายใน 3 วัน {soonPress.toLocaleString("th-TH")} รายการ
         </p>
       ) : null}
       {bad || filtered.length === 0 ? (
@@ -1223,10 +1259,11 @@ function RecordCard({
             const due = place === "lab" && chip.key === "cyl" ? pressDate(row) : "";
             const late = due ? pressLate(row) : 0;
             const blink = Boolean(due && pressDue(row));
+            const soon = Boolean(due && pressSoon(row));
             const repeat = late >= 1;
             return (
-              <span key={chip.key} className={`rounded-full px-2.5 py-1 text-xs font-medium ${blink ? "press-due bg-danger-bg font-semibold" : "bg-tick-bg text-ink"}`}>
-                {due ? (repeat ? `แจ้งเตือนซ้ำ กดแท่งคอนกรีต เลย ${late.toLocaleString("th-TH")} วัน` : `กดแท่งคอนกรีต ${thaiDate(due)}`) : (
+              <span key={chip.key} className={`rounded-full px-2.5 py-1 text-xs font-medium ${blink ? "press-due bg-danger-bg font-semibold" : soon ? "border border-[#e6d5a8] bg-[#fcf6e3] font-semibold text-[#7a5a12]" : "bg-tick-bg text-ink"}`}>
+                {due ? (repeat ? `แจ้งเตือนซ้ำ กดแท่งคอนกรีต เลย ${late.toLocaleString("th-TH")} วัน` : soon ? `ใกล้กดแท่งคอนกรีต ${thaiDate(due)}` : `กดแท่งคอนกรีต ${thaiDate(due)}`) : (
                   <>
                     {chip.label}
                     {chip.value ? <span className="font-semibold text-primary"> {chip.value}</span> : null}
@@ -2601,43 +2638,48 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
               </button>
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={pickAll}
-              onClick={() => {
-                setPickAll((prev) => !prev);
-                setFrom("");
-                setTo("");
-              }}
-              className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${pickAll ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}
-            >
-              ทั้งหมด ({rows.length.toLocaleString("th-TH")})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const span = dateSpan("month");
-                setPickAll(false);
-                setFrom(span.from);
-                setTo(span.to);
-              }}
-              className="min-h-10 rounded-lg bg-bg px-3 text-xs font-semibold text-ink"
-            >
-              เดือนนี้
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const span = dateSpan("year");
-                setPickAll(false);
-                setFrom(span.from);
-                setTo(span.to);
-              }}
-              className="min-h-10 rounded-lg bg-bg px-3 text-xs font-semibold text-ink"
-            >
-              ปีนี้
-            </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold tracking-wide text-muted">ช่วงวันที่</span>
+            <div className="inline-flex flex-wrap rounded-xl bg-bg p-1">
+              <button
+                type="button"
+                aria-pressed={pickAll}
+                onClick={() => {
+                  setPickAll((prev) => !prev);
+                  setFrom("");
+                  setTo("");
+                }}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold sm:text-sm ${pickAll ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"}`}
+              >
+                ทั้งหมด ({rows.length.toLocaleString("th-TH")})
+              </button>
+              <button
+                type="button"
+                aria-pressed={!pickAll && from === dateSpan("month").from && to === dateSpan("month").to}
+                onClick={() => {
+                  const span = dateSpan("month");
+                  setPickAll(false);
+                  setFrom(span.from);
+                  setTo(span.to);
+                }}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold sm:text-sm ${!pickAll && from === dateSpan("month").from && to === dateSpan("month").to ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"}`}
+              >
+                เดือนนี้
+              </button>
+              <button
+                type="button"
+                aria-pressed={!pickAll && from === dateSpan("year").from && to === dateSpan("year").to}
+                onClick={() => {
+                  const span = dateSpan("year");
+                  setPickAll(false);
+                  setFrom(span.from);
+                  setTo(span.to);
+                }}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold sm:text-sm ${!pickAll && from === dateSpan("year").from && to === dateSpan("year").to ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"}`}
+              >
+                ปีนี้
+              </button>
+            </div>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <DateField label="วันตั้งแต่" value={from} onChange={(value) => { setPickAll(false); setFrom(value); }} />

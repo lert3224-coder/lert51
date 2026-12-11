@@ -78,6 +78,9 @@ export function RightsDesk() {
   const [gateUserId, setGateUserId] = useState<string>("u-boon");
   const [gatePin, setGatePin] = useState("");
   const [gateError, setGateError] = useState("");
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetPin, setResetPin] = useState("");
+  const [resetError, setResetError] = useState("");
   const [menu, setMenu] = useState("fill");
   const [lastRegistry, setLastRegistry] = useState("lab");
   const [lastReport, setLastReport] = useState("stats");
@@ -320,6 +323,33 @@ export function RightsDesk() {
     enterAs(target.id);
   }
 
+  function resetUserPinWithAdmin(event: FormEvent) {
+    event.preventDefault();
+    if (resetPin.trim() !== ADMIN_PIN) {
+      setResetError("รหัสกู้คืนไม่ถูกต้อง");
+      return;
+    }
+    const activeUsers = db.users.filter((item) => item.active);
+    const target = activeUsers.find((item) => item.id === gateUserId) ?? activeUsers[0];
+    if (!target) {
+      setResetError("ยังไม่มีผู้ใช้ที่ใช้งานได้");
+      return;
+    }
+    const nextUsers = db.users.map((item) =>
+      item.id === target.id ? { ...item, pinSalt: "", pinHash: "" } : item,
+    );
+    commit({ ...db, users: nextUsers, lockouts: { ...db.lockouts, [target.id]: clearLock() } }, target.id);
+    sessionStorage.setItem(UNLOCK_KEY, "1");
+    setUnlocked(true);
+    setForgotOpen(false);
+    setResetPin("");
+    setResetError("");
+    setGatePin("");
+    setGateError("");
+    enterAs(target.id);
+    setNotice(`ล้างรหัสส่วนตัวของ ${target.name} และเข้าสู่ระบบแล้ว (ใช้รหัสกลางได้ทันที)`);
+  }
+
   const counts = useMemo(() => ledgerStats(ledger), [ledger]);
 
   if (!unlocked) {
@@ -381,7 +411,41 @@ export function RightsDesk() {
               <button type="submit" className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-fg shadow-sm hover:bg-[#094a3d]">
                 เข้าสู่โปรแกรม
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotOpen((prev) => !prev);
+                  setResetPin("");
+                  setResetError("");
+                }}
+                className="self-center text-xs font-semibold text-muted underline-offset-2 hover:text-primary hover:underline"
+              >
+                {forgotOpen ? "ซ่อนตัวเลือกกู้คืนรหัส" : "ลืมรหัสผ่าน?"}
+              </button>
             </form>
+            {forgotOpen ? (
+              <form onSubmit={resetUserPinWithAdmin} className="mx-6 mb-6 flex flex-col gap-2.5 rounded-xl border border-line bg-bg/70 p-3.5">
+                <p className="text-xs font-semibold text-ink">
+                  ใส่รหัสกลางของผู้ดูแลระบบ เพื่อล้างรหัสส่วนตัวของ {selectedGateUser?.name ?? "ผู้ใช้นี้"} แล้วเข้าใช้งาน
+                </p>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={resetPin}
+                  onChange={(event) => {
+                    setResetPin(event.target.value.replace(/\D/g, "").slice(0, 8));
+                    setResetError("");
+                  }}
+                  placeholder="รหัสกลางผู้ดูแลระบบ"
+                  className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-primary"
+                />
+                {resetError ? <p className="text-xs font-semibold text-danger">{resetError}</p> : null}
+                <button type="submit" className="min-h-10 rounded-lg border border-primary bg-surface px-3 text-xs font-semibold text-primary hover:bg-ok-bg">
+                  ล้างรหัสและเข้าสู่ระบบ
+                </button>
+              </form>
+            ) : null}
           </section>
         </main>
       </div>
