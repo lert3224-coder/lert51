@@ -2818,17 +2818,17 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
           {bad ? "วันตั้งแต่ต้องไม่หลังวันถึง" : pickAll ? `เลือกทั้งหมด · ${exportRows.length.toLocaleString("th-TH")} รายการ` : ranged ? `คัดลอกหรือลบตามวันรับเอกสาร ${spanText(from, to)} · ${exportRows.length.toLocaleString("th-TH")} รายการ` : "ระบุวันตั้งแต่และวันถึง หรือกด \"ทั้งหมด\" ก่อนคัดลอกฐานข้อมูล"}
         </p>
         <div className="mt-3 flex flex-wrap gap-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
-            <span className="px-1.5 text-xs font-bold text-muted">รายงาน</span>
-            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("PDF"); void printSummary(filtered).then((ok) => { setBusy(""); setImportNote(ok ? "ดาวน์โหลด สรุปงาน.pdf แล้ว" : "สร้าง PDF ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-primary disabled:opacity-40">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#c7d7e8] bg-[#eff5fb] p-1.5">
+            <span className="px-2 text-xs font-bold text-[#2c5282]">รายงาน</span>
+            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("PDF"); void printSummary(filtered).then((ok) => { setBusy(""); setImportNote(ok ? "ดาวน์โหลด สรุปงาน.pdf แล้ว" : "สร้าง PDF ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-[#c7d7e8] bg-surface px-3.5 text-sm font-semibold text-ink hover:border-[#2c5282] disabled:opacity-40">
               {busy === "PDF" ? "กำลังทำ PDF" : "Print PDF"}
             </button>
-            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("Excel"); void exportSummaryExcel(filtered).then((ok) => { setBusy(""); if (!ok) setImportNote("สร้าง Excel ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-primary disabled:opacity-40">
+            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("Excel"); void exportSummaryExcel(filtered).then((ok) => { setBusy(""); if (!ok) setImportNote("สร้าง Excel ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-[#c7d7e8] bg-surface px-3.5 text-sm font-semibold text-ink hover:border-[#2c5282] disabled:opacity-40">
               {busy === "Excel" ? "กำลังทำ Excel" : "Excel"}
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
-            <span className="px-1.5 text-xs font-bold text-muted">ฐานข้อมูล</span>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#bce0d4] bg-[#ecf7f3] p-1.5">
+            <span className="px-2 text-xs font-bold text-primary">ฐานข้อมูล</span>
             <button type="button" disabled={Boolean(bad || busy || !ranged || exportRows.length === 0)} onClick={openExport} className="min-h-10 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-fg disabled:opacity-40">
               {busy ? `กำลังจัดไฟล์ ${busy}` : "คัดลอกฐานข้อมูล"}
             </button>
@@ -2837,12 +2837,12 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
             </button>
           </div>
           {canDelete ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
-              <span className="px-1.5 text-xs font-bold text-muted">กู้คืน / ลบ</span>
-              <button type="button" onClick={() => void testRecovery().then(setDrill)} className="min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#e5d5b8] bg-[#faf3e6] p-1.5">
+              <span className="px-2 text-xs font-bold text-[#8a5212]">กู้คืน / ลบ</span>
+              <button type="button" onClick={() => void testRecovery().then(setDrill)} className="min-h-10 rounded-lg border border-[#e5d5b8] bg-surface px-3 text-sm font-semibold text-ink">
                 ตรวจการกู้คืน
               </button>
-              <button type="button" disabled={!backup} onClick={() => setAskRestore(true)} className="min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink disabled:opacity-40">
+              <button type="button" disabled={!backup} onClick={() => setAskRestore(true)} className="min-h-10 rounded-lg border border-[#e5d5b8] bg-surface px-3 text-sm font-semibold text-ink disabled:opacity-40">
                 กู้คืนสำรอง
               </button>
               <button type="button" disabled={pickAll || !ranged || exportRows.length === 0} onClick={() => setAskWipe(true)} className="min-h-10 rounded-lg border border-danger bg-surface px-3 text-sm font-semibold text-danger disabled:opacity-40">
