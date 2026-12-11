@@ -511,8 +511,33 @@ export function RightsDesk() {
 
   return (
     <div className="min-h-screen text-ink">
-      <header className="bg-gradient-to-b from-[#0b4d3e] via-[#0d5a48] to-[#116954] pb-12 pt-5 text-white shadow-sm">
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 px-4 md:px-6">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#094438] via-[#0d5c4c] to-[#137a65] pb-12 pt-5 text-white shadow-sm">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.12),transparent_60%)]" />
+          <svg className="absolute inset-0 size-full opacity-[0.08]" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="eng-grid" width="36" height="36" patternUnits="userSpaceOnUse">
+                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="white" strokeWidth="0.8" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#eng-grid)" />
+          </svg>
+          <svg
+            viewBox="0 0 1440 200"
+            preserveAspectRatio="none"
+            className="absolute bottom-0 left-0 h-32 w-full opacity-[0.14]"
+          >
+            <path
+              d="M0,110 C240,170 480,50 720,110 C960,170 1200,70 1440,120 L1440,200 L0,200 Z"
+              fill="white"
+            />
+            <path
+              d="M0,145 C300,90 600,185 900,130 C1150,85 1320,150 1440,135 L1440,200 L0,200 Z"
+              fill="#6ee7b7"
+            />
+          </svg>
+        </div>
+        <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 px-4 md:px-6">
           <div className="flex flex-col items-center text-center">
             <HeroMark />
             <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">ระบบบันทึกข้อมูลการทดสอบวัสดุ</h1>
