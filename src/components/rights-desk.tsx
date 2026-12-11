@@ -511,7 +511,7 @@ export function RightsDesk() {
 
   return (
     <div className="min-h-screen text-ink">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#094438] via-[#0d5c4c] to-[#137a65] pb-12 pt-5 text-white shadow-sm">
+      <header className="relative overflow-hidden bg-gradient-to-b from-[#0a3652] via-[#0f5c7e] to-[#1d8aa8] pb-12 pt-5 text-white shadow-sm">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           {/* แสงอุ่นยามเช้าจากมุมขวาบน */}
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(254,243,199,0.28),transparent_50%)]" />
@@ -562,9 +562,9 @@ export function RightsDesk() {
             </g>
             {/* หมอกจางลอยคลอช่วงบน-กลาง */}
             <g filter="url(#mist-blur)">
-              <ellipse cx="260" cy="82" rx="260" ry="44" fill="#ffffff" fillOpacity="0.12" />
-              <ellipse cx="740" cy="126" rx="340" ry="38" fill="#ecfdf5" fillOpacity="0.09" />
-              <ellipse cx="1180" cy="96" rx="260" ry="44" fill="#fef3c7" fillOpacity="0.13" />
+              <ellipse cx="260" cy="82" rx="260" ry="44" fill="#ffffff" fillOpacity="0.13" />
+              <ellipse cx="740" cy="126" rx="340" ry="38" fill="#e0f2fe" fillOpacity="0.11" />
+              <ellipse cx="1180" cy="96" rx="260" ry="44" fill="#fef3c7" fillOpacity="0.14" />
             </g>
             {/* ก้อนเมฆธรรมชาติฟุ้งนุ่ม (ขอบบนสว่าง ฐานล่างจางกลืนกับหมอก) */}
             <g filter="url(#cloud-blur)">
@@ -589,7 +589,7 @@ export function RightsDesk() {
               <circle cx="935" cy="110" r="32" fill="url(#cloud-warm)" opacity="0.75" />
             </g>
           </svg>
-          {/* คลื่นน้ำชลประทาน 4 ชั้นด้านล่าง */}
+          {/* คลื่นน้ำทะเลสีฟ้าไล่เฉด 4 ชั้นด้านล่าง */}
           <svg
             viewBox="0 0 1440 260"
             preserveAspectRatio="none"
@@ -597,23 +597,23 @@ export function RightsDesk() {
           >
             <path
               d="M0,96 C260,168 520,32 780,104 C1040,176 1260,64 1440,108 L1440,260 L0,260 Z"
-              fill="#a7f3d0"
-              fillOpacity="0.06"
+              fill="#bae6fd"
+              fillOpacity="0.1"
             />
             <path
               d="M0,132 C320,68 620,188 940,118 C1180,66 1340,148 1440,126 L1440,260 L0,260 Z"
-              fill="#ffffff"
-              fillOpacity="0.08"
+              fill="#7dd3fc"
+              fillOpacity="0.13"
             />
             <path
               d="M0,168 C240,218 540,112 840,166 C1120,216 1290,128 1440,164 L1440,260 L0,260 Z"
-              fill="#6ee7b7"
-              fillOpacity="0.1"
+              fill="#38bdf8"
+              fillOpacity="0.14"
             />
             <path
               d="M0,204 C360,164 680,238 1020,192 C1220,164 1350,214 1440,198 L1440,260 L0,260 Z"
               fill="#ffffff"
-              fillOpacity="0.13"
+              fillOpacity="0.18"
             />
           </svg>
         </div>
@@ -628,7 +628,7 @@ export function RightsDesk() {
             <div className="flex items-center gap-3.5">
               <div className="relative grid size-11 shrink-0 place-items-center rounded-full border border-white/25 bg-white/10">
                 <User className="size-5 text-white" />
-                <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-[#0e5e4b] bg-[#34d399]" aria-hidden="true" />
+                <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-[#0f5c7e] bg-[#34d399]" aria-hidden="true" />
               </div>
               <div className="text-left">
                 <p className="text-base font-bold leading-tight text-white">{user.name}</p>
