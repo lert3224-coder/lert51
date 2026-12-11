@@ -367,7 +367,7 @@ export function RightsDesk() {
                   <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                     ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม
                   </span>
-                  <h1 className="mt-1 text-xl font-bold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
+                  <h1 className="mt-1 text-xl font-bold leading-tight text-ink">ระบบบันทึกข้อมูลการทดสอบวัสดุ</h1>
                   <p className="text-xs text-muted">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม</p>
                 </div>
               </div>
@@ -515,7 +515,7 @@ export function RightsDesk() {
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 px-4 md:px-6">
           <div className="flex flex-col items-center text-center">
             <HeroMark />
-            <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">บันทึกทดสอบวัสดุ</h1>
+            <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">ระบบบันทึกข้อมูลการทดสอบวัสดุ</h1>
             <p className="mt-0.5 text-xs text-emerald-100/85 md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 backdrop-blur-sm md:px-5">
