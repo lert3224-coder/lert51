@@ -82,20 +82,23 @@ function writePending(next: PendingState) {
 
 async function fbFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = globalThis.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
+    const headers: Record<string, string> = {};
+    if (init?.body) headers["Content-Type"] = "application/json";
     const response = await fetch(`${FIREBASE_DB_URL}${path}`, {
+      cache: "no-store",
       ...init,
       signal: controller.signal,
       headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
+        ...headers,
+        ...(init?.headers as Record<string, string> | undefined),
       },
     });
-    if (!response.ok) throw new Error(`Firebase HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return (await response.json()) as T;
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }
 
