@@ -720,7 +720,7 @@ export function RightsDesk() {
           ) : null}
         </div>
       </header>
-      <div className="mx-auto -mt-7 w-full max-w-6xl px-4 md:px-6">
+      <div className="relative z-20 mx-auto -mt-7 w-full max-w-6xl px-4 md:px-6">
         <div className="grid w-full grid-cols-3 divide-x divide-line rounded-2xl border border-line/70 bg-surface py-3.5 text-center shadow-[0_8px_24px_rgba(12,92,76,0.12)]">
           <div className="px-2">
             <p className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
