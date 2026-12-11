@@ -100,6 +100,7 @@ export function RightsDesk() {
   const [rightsError, setRightsError] = useState("");
   const [cloudState, setCloudState] = useState<CloudSyncState>("idle");
   const [cloudAt, setCloudAt] = useState(0);
+  const [cloudErr, setCloudErr] = useState("");
   const pendingOlder = useRef<WorkRow[]>([]);
   const ledgerRef = useRef<WorkRow[] | null>(null);
   const syncBusyRef = useRef(false);
@@ -127,6 +128,7 @@ export function RightsDesk() {
         await saveLedger(merged);
       }
       setCloudState(res.status);
+      setCloudErr(res.error ?? "");
       if (res.updatedAt) setCloudAt(res.updatedAt);
     } finally {
       syncBusyRef.current = false;
@@ -833,7 +835,7 @@ export function RightsDesk() {
                   : cloudState === "offline"
                     ? "ออฟไลน์"
                     : cloudState === "error"
-                      ? "ซิงก์ไม่สำเร็จ (แตะลองใหม่)"
+                      ? `ซิงก์ไม่สำเร็จ${cloudErr ? ` (${cloudErr})` : ""} · แตะลองใหม่`
                       : cloudAt
                         ? `ซิงก์ออนไลน์แล้ว ${new Date(cloudAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`
                         : "ซิงก์ออนไลน์"}
