@@ -34,6 +34,30 @@ import { readLedgerMeta, deleteDocFile, docStoreUsage, listDocFiles, loadBackup,
 import type { PermissionCode } from "@/lib/rights/model";
 
 const PAGE = 12;
+const LAST_EXPORT_KEY = "boon-ledger-last-export";
+const DIRTY_AT_KEY = "boon-ledger-dirty-at";
+
+function readStamp(key: string): string {
+  if (typeof localStorage === "undefined") return "";
+  return localStorage.getItem(key) || "";
+}
+
+function markLedgerDirty() {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(DIRTY_AT_KEY, new Date().toISOString());
+}
+
+function markExported() {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(LAST_EXPORT_KEY, new Date().toISOString());
+}
+
+function hasUnexportedChanges() {
+  const dirty = readStamp(DIRTY_AT_KEY);
+  if (!dirty) return false;
+  const exported = readStamp(LAST_EXPORT_KEY);
+  return !exported || dirty > exported;
+}
 
 const tabMemory = new Map<string, unknown>();
 
@@ -80,6 +104,7 @@ export function WorkPages({
     rowsRef.current = next;
     try {
       const ok = await onChange(next);
+      if (ok) markLedgerDirty();
       if (!ok && rowsRef.current === next) rowsRef.current = previous;
       return ok;
     } finally {
@@ -1384,6 +1409,8 @@ function CheckPage({ rows, onEdit }: { rows: WorkRow[]; onEdit: (row: WorkRow) =
   const [from, setFrom] = useTabState("check:from", "");
   const [to, setTo] = useTabState("check:to", "");
   const [page, setPage] = useTabState("check:page", 0);
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState("");
   const { start, end, bad } = activeSpan(dateMode, from, to);
   const pool = useMemo(
     () => rows.filter((row) => (book === "all" || (book === "earth" ? row.place === "lab" : row.place === "field")) && rowOnDate(row, dateKind, start, end)),
@@ -1398,8 +1425,32 @@ function CheckPage({ rows, onEdit }: { rows: WorkRow[]; onEdit: (row: WorkRow) =
   return (
     <div className="flex flex-col gap-4">
       <section className="rounded-xl border border-line bg-surface p-4 md:p-5">
-        <p className="text-xs font-semibold text-primary">ระบบตรวจสอบ</p>
-        <h2 className="mt-1 text-xl font-semibold">ตรวจสอบความถูกต้อง</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-primary">ระบบตรวจสอบ</p>
+            <h2 className="mt-1 text-xl font-semibold">ตรวจสอบความถูกต้อง</h2>
+          </div>
+          <button
+            type="button"
+            disabled={filtered.length === 0 || exporting}
+            onClick={() => {
+              setExporting(true);
+              setExportMsg("");
+              const issuesById = new Map(filtered.map((item) => [item.row.id, item.issues]));
+              void exportSummaryExcel(
+                filtered.map((item) => item.row),
+                { fileName: "ตรวจสอบข้อมูล.xlsx", issuesById },
+              ).then((ok) => {
+                setExporting(false);
+                setExportMsg(ok ? "ดาวน์โหลด ตรวจสอบข้อมูล.xlsx แล้ว" : "สร้าง Excel ไม่ได้");
+              });
+            }}
+            className="min-h-10 rounded-xl border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-primary hover:text-primary disabled:opacity-40"
+          >
+            {exporting ? "กำลังทำ Excel..." : "ส่งออก Excel"}
+          </button>
+        </div>
+        {exportMsg ? <p className="mt-2 text-sm text-primary">{exportMsg}</p> : null}
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Stat label="ตรวจแล้ว" value={seen.toLocaleString("th-TH")} />
           <Stat label="พบปัญหา" value={checked.length.toLocaleString("th-TH")} warn={checked.length > 0} />
@@ -2423,7 +2474,7 @@ async function printSummary(rows: WorkRow[]) {
 
 const EXCEL_HEADS = ["ลำดับที่", "Lab/Field", "วันรับเอกสาร", "วันอนุมัติ", "ประเภทเอกสาร", "เลขที่สัญญา/ใบสั่ง", "หน่วยงาน", "ชื่องาน", "ที่ตั้ง", "ผู้ทดสอบ", ...PRINT_MATERIALS.map((item) => item.label), "ห้างร้าน"];
 
-async function exportSummaryExcel(rows: WorkRow[]) {
+async function exportSummaryExcel(rows: WorkRow[], options?: { fileName?: string; issuesById?: Map<string, string[]> }) {
   try {
     const excel = await import("exceljs");
     const workbook = new excel.Workbook();
@@ -2433,12 +2484,15 @@ async function exportSummaryExcel(rows: WorkRow[]) {
       pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
     const ordered = [...rows].sort((a, b) => a.recv.localeCompare(b.recv) || a.place.localeCompare(b.place) || Number(a.lab) - Number(b.lab));
-    const lastCol = EXCEL_HEADS.length;
+    const withIssues = Boolean(options?.issuesById);
+    const heads = withIssues ? [...EXCEL_HEADS, "ปัญหาที่พบ"] : EXCEL_HEADS;
+    const lastCol = heads.length;
+    const shopCol = EXCEL_HEADS.length;
     const materialStart = 11;
-    sheet.addRow(EXCEL_HEADS);
+    sheet.addRow(heads);
     ordered.forEach((row, index) => {
       const approved = approvalOf(row.approved) === "approved" ? thaiDate(row.approved) : approvalOf(row.approved) === "cancelled" ? "ยกเลิก" : "-";
-      sheet.addRow([
+      const base = [
         index + 1,
         `${row.place === "field" ? "Field" : "Lab"} ${labCode(row)}`,
         row.recv ? thaiDate(row.recv) : "-",
@@ -2451,7 +2505,9 @@ async function exportSummaryExcel(rows: WorkRow[]) {
         row.who || "-",
         ...PRINT_MATERIALS.map((item) => printMaterialCell(row, item.key)),
         row.shop || "-",
-      ]);
+      ];
+      if (options?.issuesById) base.push(options.issuesById.get(row.id)?.join(", ") || "-");
+      sheet.addRow(base);
     });
     const line = { style: "thin" as const, color: { argb: "FFD6CCBA" } };
     const border = { top: line, left: line, bottom: line, right: line };
@@ -2459,12 +2515,12 @@ async function exportSummaryExcel(rows: WorkRow[]) {
       const excelRow = sheet.getRow(rowNumber);
       for (let col = 1; col <= lastCol; col += 1) {
         const cell = excelRow.getCell(col);
-        const material = col >= materialStart && col < lastCol;
+        const material = col >= materialStart && col < shopCol;
         cell.border = border;
         cell.alignment = { vertical: "middle", wrapText: true, horizontal: col === 1 || material ? "center" : "left" };
         if (rowNumber === 1) {
           cell.font = { name: "Sarabun", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col === lastCol ? "FF8A3D12" : "FF0C5C4C" } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col === shopCol || (withIssues && col === lastCol) ? "FF8A3D12" : "FF0C5C4C" } };
           cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
         } else if (material && cell.value === "1") {
           cell.font = { name: "Sarabun", bold: true, color: { argb: "FF0C5C4C" }, size: 11 };
@@ -2483,13 +2539,13 @@ async function exportSummaryExcel(rows: WorkRow[]) {
       for (let rowNumber = 1; rowNumber <= sheet.rowCount; rowNumber += 1) {
         longest = Math.max(longest, columnUnits(sheet.getRow(rowNumber).getCell(col).value));
       }
-      const material = col >= materialStart && col < lastCol;
-      const cap = material ? 16 : col === lastCol || col === 8 ? 42 : 34;
+      const material = col >= materialStart && col < shopCol;
+      const cap = material ? 16 : col === shopCol || col === 8 || (withIssues && col === lastCol) ? 42 : 34;
       sheet.getColumn(col).width = Math.min(cap, Math.max(material ? 11 : 12, longest + 2));
     }
     sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: lastCol } };
     const buffer = await workbook.xlsx.writeBuffer();
-    saveLedgerFile(new File([buffer], "สรุปงาน.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    saveLedgerFile(new File([buffer], options?.fileName || "สรุปงาน.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     return true;
   } catch {
     return false;
@@ -2515,6 +2571,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const [pickAll, setPickAll] = useState(false);
   const [backup, setBackup] = useState(readBackupInfo);
   const [drill, setDrill] = useState(readRecoveryDrill);
+  const [needsExport, setNeedsExport] = useState(hasUnexportedChanges);
   const fileRef = useRef<HTMLInputElement>(null);
   const ranged = pickAll || Boolean(from && to && from <= to);
   const bad = !pickAll && Boolean(from && to && from > to);
@@ -2555,9 +2612,30 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         setBusy(`${done.toLocaleString("th-TH")}/${total.toLocaleString("th-TH")}`);
       });
       saveLedgerFile(file);
+      markExported();
+      setNeedsExport(false);
       setExportNote(`คัดลอกเรียบร้อยแล้ว ชื่อ ${file.name} อยู่ในโฟลเดอร์ Downloads`);
     } catch {
       setExportNote("บันทึกไม่สำเร็จ");
+    } finally {
+      setBusy("");
+    }
+  }
+  async function quickBackupAll() {
+    if (busy || rows.length === 0) return;
+    setBusy("0");
+    setImportNote("");
+    try {
+      const name = safeFileName(suggestedExportName("", todayIso()));
+      const file = await buildLedgerFile(rows, name, (done, total) => {
+        setBusy(`${done.toLocaleString("th-TH")}/${total.toLocaleString("th-TH")}`);
+      });
+      saveLedgerFile(file);
+      markExported();
+      setNeedsExport(false);
+      setImportNote(`สำรองฐานข้อมูลทั้งหมดเรียบร้อยแล้ว (${file.name})`);
+    } catch {
+      setImportNote("สำรองไม่สำเร็จ");
     } finally {
       setBusy("");
     }
@@ -2692,6 +2770,19 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         <p className={`mt-1 text-sm ${drill && !drill.ok ? "text-danger" : "text-muted"}`}>
           {drill ? (drill.ok ? `ทดสอบกู้คืนแล้ว ${backupWhen(drill.at)} กู้ได้ ${drill.count.toLocaleString("th-TH")} รายการ และข้อมูลจริงไม่เปลี่ยน` : `ทดสอบกู้คืนไม่ผ่าน ${drill.issue}`) : "ยังไม่ได้ทดสอบกู้คืน ระบบจะทดสอบเองทุก 7 วัน"}
         </p>
+        {needsExport ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e6d5a8] bg-[#fcf6e3] px-3.5 py-2.5 text-sm text-[#7a5a12]">
+            <span className="font-semibold">มีการแก้ไขข้อมูลใหม่ที่ยังไม่ได้คัดลอกไฟล์ .json เก็บไว้นอกเครื่อง</span>
+            <button
+              type="button"
+              disabled={Boolean(busy) || rows.length === 0}
+              onClick={() => void quickBackupAll()}
+              className="min-h-9 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-fg hover:bg-[#094a3d] disabled:opacity-40"
+            >
+              สำรองทั้งหมด (.json)
+            </button>
+          </div>
+        ) : null}
         <p className="mt-2 text-sm text-muted">
           {bad ? "วันตั้งแต่ต้องไม่หลังวันถึง" : pickAll ? `เลือกทั้งหมด · ${exportRows.length.toLocaleString("th-TH")} รายการ` : ranged ? `คัดลอกหรือลบตามวันรับเอกสาร ${spanText(from, to)} · ${exportRows.length.toLocaleString("th-TH")} รายการ` : "ระบุวันตั้งแต่และวันถึง หรือกด \"ทั้งหมด\" ก่อนคัดลอกฐานข้อมูล"}
         </p>
