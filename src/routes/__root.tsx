@@ -8,7 +8,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "สิทธิ์ผู้ใช้งาน · บันทึกทดสอบวัสดุ" },
+      { title: "ระบบบันทึกข้อมูลการทดสอบวัสดุ" },
       {
         name: "description",
         content: "บันทึกและตรวจสิทธิ์งานทดสอบวัสดุ ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม",
