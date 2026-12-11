@@ -229,9 +229,9 @@ export function approvalText(row: WorkRow) {
   const kind = approvalOf(row.approved);
   if (kind === "pending") {
     const days = row.recv ? waitDays(row.recv) : null;
-    if (days === null) return "รออนุมัติ";
-    if (days === 0) return "รออนุมัติวันนี้";
-    return `รออนุมัติ ${days.toLocaleString("th-TH")} วัน`;
+    if (days === null) return "กำลังดำเนินการ";
+    if (days === 0) return "กำลังดำเนินการวันนี้";
+    return `กำลังดำเนินการ ${days.toLocaleString("th-TH")} วัน`;
   }
   if (kind === "cancelled") return row.approved.trim() === "ยกเลิก" ? "ยกเลิก" : row.approved.trim();
   if (kind === "approved") return thaiDate(row.approved);
