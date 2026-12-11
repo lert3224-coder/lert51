@@ -9,6 +9,7 @@ export type CloudSyncResult = {
   changed: boolean;
   status: CloudSyncState;
   updatedAt: number;
+  error?: string;
 };
 
 type CloudMeta = {
@@ -31,7 +32,8 @@ type PendingState = {
 
 const PENDING_KEY = "boon-cloud-pending-v1";
 const DEVICE_KEY = "boon-cloud-device-v1";
-const FETCH_TIMEOUT_MS = 10000;
+const FETCH_TIMEOUT_MS = 45000;
+const SEED_CHUNK_SIZE = 400;
 
 function safeKey(id: string): string {
   return id.replace(/[.#$\[\]/]/g, (ch) => `_${ch.charCodeAt(0).toString(16)}`);
@@ -103,14 +105,17 @@ function rowsSignatureChanged(a: WorkRow, b: WorkRow): boolean {
 
 async function seedCloud(rows: WorkRow[], deviceId: string): Promise<number> {
   const now = Date.now();
-  const rowsMap: Record<string, WorkRow> = {};
-  for (const row of rows) {
-    rowsMap[safeKey(row.id)] = row;
+  for (let i = 0; i < rows.length; i += SEED_CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + SEED_CHUNK_SIZE);
+    const chunkMap: Record<string, WorkRow> = {};
+    for (const row of chunk) {
+      chunkMap[safeKey(row.id)] = row;
+    }
+    await fbFetch("/sync/rows.json", {
+      method: "PATCH",
+      body: JSON.stringify(chunkMap),
+    });
   }
-  await fbFetch("/sync/rows.json", {
-    method: "PUT",
-    body: JSON.stringify(rowsMap),
-  });
   const meta: CloudMeta = { updatedAt: now, count: rows.length, deviceId };
   await fbFetch("/sync/meta.json", {
     method: "PUT",
@@ -240,13 +245,14 @@ export async function syncLedgerWithCloud(localRows: WorkRow[]): Promise<CloudSy
       });
 
     return { rows: mergedRows, changed, status: "synced", updatedAt: finalUpdatedAt };
-  } catch {
+  } catch (err) {
     const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
     return {
       rows: localRows,
       changed: false,
       status: isOffline ? "offline" : "error",
       updatedAt: pending.lastCloudAt,
+      error: err instanceof Error ? err.message : "sync error",
     };
   }
 }
