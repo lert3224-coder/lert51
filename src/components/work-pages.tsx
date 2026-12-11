@@ -439,7 +439,7 @@ function FillForm({
               </span>
             ) : null}
           </div>
-          {!draft.id && rows.length > 0 ? (
+          {!draft.id && draft.book && rows.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
