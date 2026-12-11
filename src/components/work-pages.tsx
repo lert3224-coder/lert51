@@ -1052,6 +1052,7 @@ function RegistryPage({
   const [dateMode, setDateMode] = useTabState(`reg:${place}:dateMode`, "all");
   const [page, setPage] = useTabState(`reg:${place}:page`, 0);
   const [open, setOpen] = useState<string | null>(null);
+  const [openKind, setOpenKind] = useState<"all" | "pending">("all");
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [files, setFiles] = useState<DocFile[]>([]);
   const [docNote, setDocNote] = useState("");
@@ -2587,6 +2588,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const [who, setWho] = useTabState("sum:who", "");
   const [query, setQuery] = useTabState("sum:q", "");
   const [open, setOpen] = useState<string | null>(null);
+  const [openKind, setOpenKind] = useState<"all" | "pending">("all");
   const [busy, setBusy] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -3029,13 +3031,41 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
                       อนุมัติแล้ว {person.approved.toLocaleString("th-TH")}
                     </span>
                     {person.pending > 0 ? (
-                      <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-semibold text-danger">
-                        กำลังดำเนินการ {person.pending.toLocaleString("th-TH")}
-                      </span>
+                      <button
+                        type="button"
+                        aria-pressed={open === person.name && openKind === "pending"}
+                        onClick={() => {
+                          if (open === person.name && openKind === "pending") {
+                            setOpen(null);
+                          } else {
+                            setOpen(person.name);
+                            setOpenKind("pending");
+                          }
+                        }}
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
+                          open === person.name && openKind === "pending"
+                            ? "bg-danger text-white shadow-sm"
+                            : "bg-danger-bg text-danger hover:ring-2 hover:ring-danger/30"
+                        }`}
+                      >
+                        กำลังดำเนินการ {person.pending.toLocaleString("th-TH")} {open === person.name && openKind === "pending" ? "▲" : "▾"}
+                      </button>
                     ) : null}
                   </div>
                 </div>
-                <button type="button" onClick={() => setOpen(open === person.name ? null : person.name)} className="min-h-11 text-sm text-muted">{open === person.name ? "ซ่อน" : "ดูรายการ"}</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (open === person.name && openKind === "all") setOpen(null);
+                    else {
+                      setOpen(person.name);
+                      setOpenKind("all");
+                    }
+                  }}
+                  className="min-h-11 text-sm text-muted hover:text-primary"
+                >
+                  {open === person.name && openKind === "all" ? "ซ่อน" : "ดูรายการ"}
+                </button>
               </div>
               {person.materials.length ? (
                 <ul className="mt-3 flex flex-wrap gap-2">
@@ -3046,15 +3076,38 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
                   ))}
                 </ul>
               ) : null}
-              {open === person.name ? (
-                <ul className="mt-3 max-h-80 overflow-auto border-t border-line pt-3 text-sm">
-                  {person.jobs.map((job) => (
-                    <li key={job.id} className="border-b border-line py-2">
-                      <span className="font-semibold text-primary">{job.place === "field" ? "Field" : "Lab"} {labCode(job)}</span> {thaiDate(job.approved)} · {job.job || "—"}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              {open === person.name ? (() => {
+                const shownJobs = openKind === "pending" ? person.jobs.filter((job) => approvalOf(job.approved) === "pending") : person.jobs;
+                return (
+                  <div className="mt-3 border-t border-line pt-3">
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-muted">
+                      <span>
+                        {openKind === "pending"
+                          ? `รายการที่กำลังดำเนินการ (${shownJobs.length.toLocaleString("th-TH")})`
+                          : `รายการทั้งหมด (${shownJobs.length.toLocaleString("th-TH")})`}
+                      </span>
+                      {openKind === "pending" ? (
+                        <button type="button" onClick={() => setOpenKind("all")} className="text-primary hover:underline">
+                          ดูทั้งหมด ({person.jobs.length.toLocaleString("th-TH")})
+                        </button>
+                      ) : null}
+                    </div>
+                    <ul className="max-h-80 overflow-auto text-sm">
+                      {shownJobs.map((job) => (
+                        <li key={job.id} className="border-b border-line py-2 last:border-b-0">
+                          <span className="font-semibold text-primary">{job.place === "field" ? "Field" : "Lab"} {labCode(job)}</span>{" "}
+                          <span className={`text-xs font-semibold ${approvalOf(job.approved) === "pending" ? "text-danger" : "text-muted"}`}>
+                            {approvalOf(job.approved) === "approved" ? thaiDate(job.approved) : approvalText(job)}
+                          </span>
+                          {" · "}
+                          <span className="font-semibold text-ink">{job.proj || "—"}</span>
+                          {job.job ? <span className="text-muted"> · {job.job}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })() : null}
             </li>
           ))}
         </ul>
