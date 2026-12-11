@@ -783,6 +783,21 @@ export function RightsDesk() {
               }}
             />
           )}
+          {current === "rights" ? (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenu("fill");
+                  setRightsOpen(false);
+                  setNotice("");
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+              >
+                ← กลับหน้าบันทึกข้อมูล
+              </button>
+            </div>
+          ) : null}
           {current === "rights" && !rightsOpen ? (
             <section className="rounded-xl border border-line bg-surface p-4 md:p-5">
               <h2 className="text-xl font-semibold">สิทธิ์ผู้ใช้งาน</h2>

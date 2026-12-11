@@ -2713,6 +2713,8 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         name,
         jobs,
         samples: jobs.reduce((sum, row) => sum + sampleCount(row), 0),
+        approved: jobs.filter((row) => approvalOf(row.approved) === "approved").length,
+        pending: jobs.filter((row) => approvalOf(row.approved) === "pending").length,
         materials: countBy(jobs.flatMap((row) => chips(row)), (chip) => chip.label).slice(0, 8),
       }))
       .sort((a, b) => b.jobs.length - a.jobs.length);
@@ -2813,36 +2815,41 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         <p className="mt-2 text-sm text-muted">
           {bad ? "วันตั้งแต่ต้องไม่หลังวันถึง" : pickAll ? `เลือกทั้งหมด · ${exportRows.length.toLocaleString("th-TH")} รายการ` : ranged ? `คัดลอกหรือลบตามวันรับเอกสาร ${spanText(from, to)} · ${exportRows.length.toLocaleString("th-TH")} รายการ` : "ระบุวันตั้งแต่และวันถึง หรือกด \"ทั้งหมด\" ก่อนคัดลอกฐานข้อมูล"}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("PDF"); void printSummary(filtered).then((ok) => { setBusy(""); setImportNote(ok ? "ดาวน์โหลด สรุปงาน.pdf แล้ว" : "สร้าง PDF ไม่ได้"); }); }} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink disabled:opacity-40">
+        <div className="mt-3 flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
+            <span className="px-1.5 text-xs font-bold text-muted">รายงาน</span>
+            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("PDF"); void printSummary(filtered).then((ok) => { setBusy(""); setImportNote(ok ? "ดาวน์โหลด สรุปงาน.pdf แล้ว" : "สร้าง PDF ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-primary disabled:opacity-40">
               {busy === "PDF" ? "กำลังทำ PDF" : "Print PDF"}
             </button>
-            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("Excel"); void exportSummaryExcel(filtered).then((ok) => { setBusy(""); if (!ok) setImportNote("สร้าง Excel ไม่ได้"); }); }} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink disabled:opacity-40">
+            <button type="button" disabled={filtered.length === 0 || Boolean(busy)} onClick={() => { setBusy("Excel"); void exportSummaryExcel(filtered).then((ok) => { setBusy(""); if (!ok) setImportNote("สร้าง Excel ไม่ได้"); }); }} className="min-h-10 rounded-lg border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-primary disabled:opacity-40">
               {busy === "Excel" ? "กำลังทำ Excel" : "Excel"}
             </button>
-            <button type="button" disabled={Boolean(bad || busy || !ranged || exportRows.length === 0)} onClick={openExport} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg disabled:opacity-40">
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
+            <span className="px-1.5 text-xs font-bold text-muted">ฐานข้อมูล</span>
+            <button type="button" disabled={Boolean(bad || busy || !ranged || exportRows.length === 0)} onClick={openExport} className="min-h-10 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-fg disabled:opacity-40">
               {busy ? `กำลังจัดไฟล์ ${busy}` : "คัดลอกฐานข้อมูล"}
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className="min-h-11 rounded-lg border border-primary px-4 text-sm font-semibold text-primary">
+            <button type="button" onClick={() => fileRef.current?.click()} className="min-h-10 rounded-lg border border-primary bg-surface px-3.5 text-sm font-semibold text-primary">
               นำเข้าฐานข้อมูล
             </button>
-            {canDelete ? (
-              <button type="button" onClick={() => void testRecovery().then(setDrill)} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink">
+          </div>
+          {canDelete ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/50 p-1.5">
+              <span className="px-1.5 text-xs font-bold text-muted">กู้คืน / ลบ</span>
+              <button type="button" onClick={() => void testRecovery().then(setDrill)} className="min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink">
                 ตรวจการกู้คืน
               </button>
-            ) : null}
-            {canDelete ? (
-              <button type="button" disabled={!backup} onClick={() => setAskRestore(true)} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink disabled:opacity-40">
+              <button type="button" disabled={!backup} onClick={() => setAskRestore(true)} className="min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink disabled:opacity-40">
                 กู้คืนสำรอง
               </button>
-            ) : null}
-            {canDelete ? (
-              <button type="button" disabled={pickAll || !ranged || exportRows.length === 0} onClick={() => setAskWipe(true)} className="min-h-11 rounded-lg border border-danger px-4 text-sm font-semibold text-danger disabled:opacity-40">
+              <button type="button" disabled={pickAll || !ranged || exportRows.length === 0} onClick={() => setAskWipe(true)} className="min-h-10 rounded-lg border border-danger bg-surface px-3 text-sm font-semibold text-danger disabled:opacity-40">
                 ลบฐานข้อมูล
               </button>
-            ) : null}
-            <input
-              ref={fileRef}
+            </div>
+          ) : null}
+          <input
+            ref={fileRef}
               type="file"
               accept=".csv,.json,text/csv,application/json"
               className="sr-only"
@@ -3015,9 +3022,18 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-semibold">{person.name}</h3>
-                  <p className="text-sm text-primary">
-                    {person.jobs.length.toLocaleString("th-TH")} รายการ <span className="ml-2 text-ink">{person.samples.toLocaleString("th-TH")} ตัวอย่าง</span>
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-semibold text-primary">{person.jobs.length.toLocaleString("th-TH")} รายการ</span>
+                    <span className="text-ink">{person.samples.toLocaleString("th-TH")} ตัวอย่าง</span>
+                    <span className="rounded-full bg-ok-bg px-2 py-0.5 text-xs font-semibold text-primary">
+                      อนุมัติแล้ว {person.approved.toLocaleString("th-TH")}
+                    </span>
+                    {person.pending > 0 ? (
+                      <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-semibold text-danger">
+                        กำลังดำเนินการ {person.pending.toLocaleString("th-TH")}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
                 <button type="button" onClick={() => setOpen(open === person.name ? null : person.name)} className="min-h-11 text-sm text-muted">{open === person.name ? "ซ่อน" : "ดูรายการ"}</button>
               </div>
