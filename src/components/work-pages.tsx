@@ -2853,7 +2853,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
           <input
             ref={fileRef}
               type="file"
-              accept=".csv,.json,text/csv,application/json"
+              accept=".json,application/json"
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -2885,6 +2885,25 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
                 className="min-h-11 font-semibold text-primary"
               >
                 ยืนยันกู้คืน
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const shot = await loadBackup();
+                    if (!shot?.length) {
+                      setImportNote("ไม่มีสำรองให้ดาวน์โหลด");
+                      return;
+                    }
+                    const name = safeFileName(`สำรองอัตโนมัติ-${todayIso()}`);
+                    const file = await buildLedgerFile(shot, name);
+                    saveLedgerFile(file);
+                    setImportNote(`ดาวน์โหลดไฟล์สำรอง ${file.name} แล้ว`);
+                  })();
+                }}
+                className="min-h-11 rounded-lg border border-primary bg-surface px-3 text-xs font-semibold text-primary"
+              >
+                ดาวน์โหลดสำรอง (.json)
               </button>
               <button type="button" onClick={() => setAskRestore(false)} className="min-h-11 font-semibold text-ink">ไม่กู้</button>
             </div>
@@ -2933,7 +2952,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
         {exportOpen ? (
           <ol className="mt-4 flex list-none flex-col gap-4 rounded-lg border border-line bg-bg p-3">
             <li>
-              <p className={`text-sm font-semibold ${busy ? "text-muted" : "text-ink"}`}>1. ตั้งชื่อไฟล์</p>
+              <p className={`text-sm font-semibold ${busy ? "text-muted" : "text-ink"}`}>1. ตั้งชื่อไฟล์ (.json)</p>
               <label className="mt-2 block">
                 <span className="sr-only">ชื่อไฟล์</span>
                 <input
