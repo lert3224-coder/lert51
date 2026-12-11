@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import {
   AGENCIES,
   DISTRICTS,
@@ -217,6 +218,7 @@ function FillForm({
   const [linkUrl, setLinkUrl] = useState("");
   const [linkNote, setLinkNote] = useState("");
   const [pendingLink, setPendingLink] = useState("");
+  const [refCode, setRefCode] = useState("");
   const linkLoad = useRef(0);
   const linkCode = draft.id && draft.book && draft.lab ? labCode({ lab: draft.lab, yy: draft.yy }) : "";
   const linkBook = draft.book === "field" ? "test" : "earth";
@@ -366,54 +368,93 @@ function FillForm({
     }
   }
 
+  function pullFromRef() {
+    const typed = refCode.trim();
+    const pool = draft.book ? rows.filter((item) => item.place === draft.book) : rows;
+    const source = typed
+      ? pool.find((item) => sameCode(item, typed)) ?? rows.find((item) => sameCode(item, typed))
+      : pool[0] ?? rows[0];
+    if (!source) {
+      setStatus(typed ? `ไม่พบรายการเลขที่ ${typed} ในทะเบียน` : "ไม่พบรายการอ้างอิง");
+      return;
+    }
+    const targetBook = draft.book || source.place;
+    const yy = yearPair(draft.recv || todayIso()) || yearPair(todayIso());
+    const next = nextSerial(rows, targetBook, yy);
+    setLabTouched(false);
+    setDraft((current) => ({
+      ...current,
+      book: targetBook,
+      lab: String(next.n),
+      yy: next.yy,
+      doc: source.doc,
+      no: source.no,
+      proj: source.proj,
+      loc: source.loc,
+      district: source.district,
+      who: source.who,
+      shop: source.shop,
+      fieldOn: targetBook === "field",
+    }));
+    setStatus(`ดึงข้อมูลจาก ${source.place === "field" ? "Field" : "Lab"} ${labCode(source)} แล้ว`);
+  }
+
   return (
     <form onSubmit={submit} className="grid items-start gap-4 lg:grid-cols-2">
-      <section className="min-w-0 rounded-xl border border-line bg-surface p-4 md:p-5">
+      <section className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-[0_2px_10px_rgba(28,25,21,0.04)] md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold text-ink">บันทึกข้อมูลการทดสอบ</h2>
+          <h2 className="text-xl font-bold text-ink">บันทึกข้อมูลการทดสอบ</h2>
           {!draft.id && rows.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => {
-                const source = (draft.book ? rows.find((item) => item.place === draft.book) : undefined) ?? rows[0];
-                if (!source) return;
-                const targetBook = draft.book || source.place;
-                const yy = yearPair(draft.recv || todayIso()) || yearPair(todayIso());
-                const next = nextSerial(rows, targetBook, yy);
-                setLabTouched(false);
-                setDraft((current) => ({
-                  ...current,
-                  book: targetBook,
-                  lab: String(next.n),
-                  yy: next.yy,
-                  doc: source.doc,
-                  no: source.no,
-                  proj: source.proj,
-                  loc: source.loc,
-                  district: source.district,
-                  who: source.who,
-                  shop: source.shop,
-                  fieldOn: targetBook === "field",
-                }));
-                setStatus(`ดึงข้อมูลหน่วยงาน/สัญญาจาก ${source.place === "field" ? "Field" : "Lab"} ${labCode(source)} แล้ว`);
-              }}
-              className="min-h-10 rounded-lg border border-line bg-bg px-3 text-xs font-semibold text-primary hover:border-primary"
-            >
-              ดึงข้อมูลจากรายการล่าสุด
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={pullFromRef}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(28,25,21,0.04)] hover:border-primary hover:text-primary"
+              >
+                <RefreshCw className="size-3.5" />
+                <span>ดึงข้อมูลจากรายการที่</span>
+              </button>
+              <input
+                value={refCode}
+                onChange={(event) => setRefCode(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    pullFromRef();
+                  }
+                }}
+                aria-label="เลขที่รายการที่ต้องการดึงข้อมูล"
+                placeholder="เช่น 1330/69 (ว่าง=ล่าสุด)"
+                className="min-h-9 w-36 rounded-xl border border-line bg-bg px-2.5 text-xs outline-none focus:border-primary"
+              />
+            </div>
           ) : null}
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-bg p-1">
           {([
             ["lab", "ทดสอบในห้อง"],
             ["field", "ทดสอบในสนาม"],
           ] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={draft.book === id} disabled={Boolean(draft.id)} onClick={() => pickBook(id)} className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-70 ${draft.book === id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}>
+            <button
+              key={id}
+              type="button"
+              aria-pressed={draft.book === id}
+              disabled={Boolean(draft.id)}
+              onClick={() => pickBook(id)}
+              className={`min-h-10 rounded-lg px-3 text-sm font-semibold disabled:opacity-70 ${
+                draft.book === id ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"
+              }`}
+            >
               {label}
             </button>
           ))}
         </div>
-        {!draft.book ? <p className="mt-3 text-sm text-muted">เลือกทะเบียนก่อน ฟอร์มจะเปลี่ยนตามเล่ม</p> : null}
+        {!draft.book ? (
+          <p className="mt-3 flex items-center gap-2 rounded-xl border border-[#e6d5a8] bg-[#fcf6e3] px-3.5 py-2.5 text-sm font-medium text-[#7a5a12]">
+            <AlertTriangle className="size-4 shrink-0 text-[#b47b0c]" />
+            <span>เลือกทะเบียนก่อน ฟอร์มจะเปลี่ยนตามเล่ม</span>
+          </p>
+        ) : null}
         {status ? (
           <p className="mt-3 rounded-lg bg-tick-bg px-3 py-2 text-sm" role="status">
             {status}
@@ -681,7 +722,7 @@ function FillForm({
           <ComboField label="ห้างร้าน (ถ้ามี)" value={draft.shop} placeholder="ค้นหา หรือพิมพ์ชื่อใหม่" options={SHOPS} allowCustom onChange={(value) => set("shop", value)} />
         </div>
       </section>
-      <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-3 lg:max-h-[calc(100dvh-11rem)]">
+      <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-3">
         <section className="min-h-0 flex-1 overflow-auto rounded-xl border border-line bg-surface p-4 md:p-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -1011,7 +1052,7 @@ function RegistryPage({
         <div className="mt-4 flex flex-wrap gap-2">
           {[
             ["all", "ทั้งหมด"],
-            ["pending", "รออนุมัติ"],
+            ["pending", "กำลังดำเนินการ"],
             ["approved", "อนุมัติแล้ว"],
             ["cancelled", "ยกเลิก"],
             ["other", "อื่นๆ"],
@@ -1423,7 +1464,7 @@ function DocsPage({ rows, onEdit }: { rows: WorkRow[]; onEdit: (row: WorkRow) =>
           />
         </FilterPanel>
         <p className="mt-3 text-sm text-muted">
-          {bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : `${filtered.length.toLocaleString("th-TH")} เอกสาร · รออนุมัติ ${pending.toLocaleString("th-TH")}`}
+          {bad ? "วันเริ่มต้องไม่หลังวันสิ้นสุด" : `${filtered.length.toLocaleString("th-TH")} เอกสาร · กำลังดำเนินการ ${pending.toLocaleString("th-TH")}`}
         </p>
       </section>
       {bad ? null : (
@@ -2122,7 +2163,7 @@ function StatsPage({ rows }: { rows: WorkRow[] }) {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="อนุมัติแล้ว" value={approved.toLocaleString("th-TH")} />
-            <Stat label="รออนุมัติ" value={pending.toLocaleString("th-TH")} warn={pending > 0} />
+            <Stat label="กำลังดำเนินการ" value={pending.toLocaleString("th-TH")} warn={pending > 0} />
             <Stat label="ยกเลิก" value={cancelled.toLocaleString("th-TH")} />
             <Stat label="อื่นๆ" value={other.toLocaleString("th-TH")} />
           </div>
@@ -2537,7 +2578,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
   const samples = people.reduce((sum, person) => sum + person.samples, 0);
   const marks: { label: string; clear: () => void }[] = [];
   if (book !== "all") marks.push({ label: book === "lab" ? "ในห้อง" : "ในสนาม", clear: () => setBook("all") });
-  if (status !== "all") marks.push({ label: status === "approved" ? "อนุมัติแล้ว" : status === "pending" ? "รออนุมัติ" : status === "cancelled" ? "ยกเลิก" : "อื่นๆ", clear: () => setStatus("all") });
+  if (status !== "all") marks.push({ label: status === "approved" ? "อนุมัติแล้ว" : status === "pending" ? "กำลังดำเนินการ" : status === "cancelled" ? "ยกเลิก" : "อื่นๆ", clear: () => setStatus("all") });
   if (q) marks.push({ label: query.trim(), clear: () => setQuery("") });
   if (who) marks.push({ label: who, clear: () => setWho("") });
   if (from || to) marks.push({ label: spanText(from, to), clear: () => { setFrom(""); setTo(""); } });
@@ -2764,7 +2805,7 @@ function SummaryPage({ rows, testers, canDelete, onImport, onWipe }: { rows: Wor
           {[
             ["all", "ทุกสถานะ"],
             ["approved", "อนุมัติแล้ว"],
-            ["pending", "รออนุมัติ"],
+            ["pending", "กำลังดำเนินการ"],
             ["cancelled", "ยกเลิก"],
             ["other", "อื่นๆ"],
           ].map(([id, label]) => (
@@ -2902,36 +2943,56 @@ function DateFilter({
   const { start, end } = activeSpan(mode, from, to);
   return (
     <div className="mt-4 first:mt-0">
-      <p className="mb-2 text-sm font-semibold">ตัวกรองวันที่</p>
-      <div className="flex flex-wrap gap-2">
-        {[
-          ["recv", "วันรับเอกสาร"],
-          ["approved", "วันอนุมัติ"],
-        ].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={kind === id} onClick={() => onKind(id!)} className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${kind === id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {[
-          ["all", "ทุกวัน"],
-          ["month", "เดือนนี้"],
-          ["year", "ปีนี้"],
-          ["custom", "กำหนดเอง"],
-        ].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id!)} className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${mode === id ? "bg-primary text-primary-fg" : "bg-bg text-ink"}`}>
-            {label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold tracking-wide text-muted">ตัวกรองวันที่</span>
+          <div className="inline-flex rounded-xl bg-bg p-1">
+            {[
+              ["recv", "วันรับเอกสาร"],
+              ["approved", "วันอนุมัติ"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={kind === id}
+                onClick={() => onKind(id!)}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold sm:text-sm ${
+                  kind === id ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="inline-flex flex-wrap rounded-xl bg-bg p-1">
+          {[
+            ["all", "ทุกวัน"],
+            ["month", "เดือนนี้"],
+            ["year", "ปีนี้"],
+            ["custom", "กำหนดเอง"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              onClick={() => onMode(id!)}
+              className={`min-h-9 rounded-lg px-3 text-xs font-semibold sm:text-sm ${
+                mode === id ? "bg-primary text-primary-fg shadow-sm" : "text-ink hover:text-primary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       {mode === "custom" ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <DateField label="ตั้งแต่" value={from} onChange={onFrom} />
           <DateField label="ถึง" value={to} onChange={onTo} />
         </div>
       ) : mode !== "all" ? (
-        <p className="mt-3 text-sm text-muted">{thaiDate(start)} – {thaiDate(end)}</p>
+        <p className="mt-2.5 text-xs font-semibold text-primary">{thaiDate(start)} – {thaiDate(end)}</p>
       ) : null}
     </div>
   );
@@ -3108,7 +3169,7 @@ function pointsFromText(text: string): WorkPoint[] {
 
 function statusFromText(text: string) {
   const value = text.trim();
-  if (!value || value.startsWith("รออนุมัติ")) return "";
+  if (!value || value.startsWith("รออนุมัติ") || value.startsWith("กำลังดำเนินการ")) return "";
   if (value.startsWith("ยกเลิก")) return value;
   return readThaiDate(value).iso || value;
 }
@@ -3400,7 +3461,7 @@ function DateField({ label, value, onChange, onIssue, onYear, compact, markToday
               onChange(iso);
               setOpen(false);
             }}
-            className="min-h-11 shrink-0 rounded-lg bg-[#f5c400] px-3 text-sm font-bold text-[#1c1915]"
+            className="min-h-11 shrink-0 rounded-lg bg-primary px-3.5 text-sm font-bold text-primary-fg shadow-sm hover:bg-[#094a3d]"
           >
             วันนี้
           </button>
@@ -3430,7 +3491,7 @@ function DateField({ label, value, onChange, onIssue, onYear, compact, markToday
             <button type="button" aria-label="เดือนก่อน" onClick={() => moveCalendar(-1)} className="grid size-11 place-items-center rounded-lg">‹</button>
             <p className="text-sm font-semibold">
               {THAI_MONTHS[month - 1]} {year + 543}
-              {markToday ? <span className="mt-0.5 block text-xs font-semibold text-[#9a6700]">วันนี้สีเหลือง</span> : null}
+              {markToday ? <span className="mt-0.5 block text-xs font-semibold text-primary">วันนี้สีเขียว</span> : null}
             </p>
             <button type="button" aria-label="เดือนถัดไป" onClick={() => moveCalendar(1)} className="grid size-11 place-items-center rounded-lg">›</button>
           </div>
@@ -3457,7 +3518,7 @@ function DateField({ label, value, onChange, onIssue, onYear, compact, markToday
                   onChange(day.iso);
                   setOpen(false);
                 }}
-                className={`min-h-11 rounded-md text-sm ${selected && today ? "bg-primary font-bold text-primary-fg ring-4 ring-[#f5c400]" : selected ? "bg-primary text-primary-fg" : today ? "bg-[#f5c400] font-bold text-[#1c1915] ring-2 ring-[#9a6700]" : day.inMonth ? "hover:bg-bg" : "text-muted"}`}
+                className={`min-h-11 rounded-md text-sm ${selected && today ? "bg-primary font-bold text-primary-fg ring-2 ring-primary/40 ring-offset-1" : selected ? "bg-primary text-primary-fg" : today ? "bg-ok-bg font-bold text-primary ring-2 ring-primary" : day.inMonth ? "hover:bg-bg" : "text-muted"}`}
               >
                 {day.n}
               </button>

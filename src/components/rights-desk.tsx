@@ -1,5 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  ArrowLeftRight,
+  BarChart3,
+  ClipboardList,
+  FileText,
+  FlaskConical,
+  FolderOpen,
+  Lock,
+  MapPin,
+  PencilLine,
+  Shield,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import {
   MENUS,
   PERMISSIONS,
   ROLES,
@@ -65,6 +79,8 @@ export function RightsDesk() {
   const [gatePin, setGatePin] = useState("");
   const [gateError, setGateError] = useState("");
   const [menu, setMenu] = useState("fill");
+  const [lastRegistry, setLastRegistry] = useState("lab");
+  const [lastReport, setLastReport] = useState("stats");
   const [switching, setSwitching] = useState(false);
   const [switchId, setSwitchId] = useState<string | null>(null);
   const [switchPin, setSwitchPin] = useState("");
@@ -378,44 +394,101 @@ export function RightsDesk() {
 
   const openMenus = MENUS.filter((item) => allows(user, item.requires));
   const current = openMenus.some((item) => item.id === menu) ? menu : (openMenus[0]?.id ?? "none");
+  const registryIds = ["lab", "field", "check"];
+  const registryMenus = openMenus.filter((item) => registryIds.includes(item.id));
+  const inRegistry = registryIds.includes(current);
+  const reportIds = ["stats", "summary"];
+  const reportMenus = openMenus.filter((item) => reportIds.includes(item.id));
+  const inReports = reportIds.includes(current);
+  const topMenus: { id: string; label: string; requires: PermissionCode[]; active: boolean }[] = [];
+  for (const id of ["fill", "registry", "edms", "reports"]) {
+    if (id === "registry") {
+      if (registryMenus.length > 0) {
+        topMenus.push({
+          id: "registry",
+          label: "ทะเบียนการทดสอบ",
+          requires: registryMenus[0]!.requires,
+          active: inRegistry,
+        });
+      }
+      continue;
+    }
+    if (id === "reports") {
+      if (reportMenus.length > 0) {
+        topMenus.push({
+          id: "reports",
+          label: "รายงานและสรุป",
+          requires: reportMenus[0]!.requires,
+          active: inReports,
+        });
+      }
+      continue;
+    }
+    const found = openMenus.find((item) => item.id === id);
+    if (found) topMenus.push({ ...found, active: current === found.id });
+  }
+
+  function menuIcon(id: string) {
+    const cls = "size-4 shrink-0";
+    switch (id) {
+      case "fill": return <PencilLine className={cls} />;
+      case "registry": return <FlaskConical className={cls} />;
+      case "reports": return <BarChart3 className={cls} />;
+      case "check": return <ShieldCheck className={cls} />;
+      case "lab": return <FlaskConical className={cls} />;
+      case "field": return <MapPin className={cls} />;
+      case "edms": return <FolderOpen className={cls} />;
+      case "stats": return <BarChart3 className={cls} />;
+      case "summary": return <ClipboardList className={cls} />;
+      case "rights": return <Shield className={cls} />;
+      default: return <FileText className={cls} />;
+    }
+  }
 
   return (
     <div className="min-h-screen text-ink">
-      <div className="h-1.5 bg-gradient-to-r from-primary via-[#137a66] to-accent" />
-      <header className="border-b border-line/80 bg-surface/95 shadow-[0_2px_12px_rgba(28,25,21,0.04)] backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-3.5 md:px-6">
-          <div className="flex flex-col items-center justify-between gap-3 text-center md:flex-row md:text-left">
-            <div className="flex flex-col items-center gap-3 md:flex-row">
-              <Mark />
-              <div>
-                <h1 className="text-xl font-bold leading-tight text-ink">บันทึกทดสอบวัสดุ</h1>
-                <p className="text-xs text-muted md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+      <header className="bg-gradient-to-b from-[#0b4d3e] via-[#0d5a48] to-[#116954] pb-12 pt-5 text-white shadow-sm">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 px-4 md:px-6">
+          <div className="flex flex-col items-center text-center">
+            <HeroMark />
+            <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">บันทึกทดสอบวัสดุ</h1>
+            <p className="mt-0.5 text-xs text-emerald-100/85 md:text-sm">สำนักงานชลประทานที่ 8 ส่วนวิศวกรรม ฝ่ายตรวจสอบและวิเคราะห์ด้านวิศวกรรม</p>
+          </div>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 backdrop-blur-sm md:px-5">
+            <div className="flex items-center gap-3.5">
+              <div className="relative grid size-11 shrink-0 place-items-center rounded-full border border-white/25 bg-white/10">
+                <User className="size-5 text-white" />
+                <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-[#0e5e4b] bg-[#34d399]" aria-hidden="true" />
+              </div>
+              <div className="text-left">
+                <p className="text-base font-bold leading-tight text-white">{user.name}</p>
+                <span className="mt-1 inline-block rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-50">
+                  {roleById(user.roleId)?.label}
+                </span>
               </div>
             </div>
-            <div className="flex flex-col items-center gap-2 md:items-end">
-              <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 font-semibold text-primary">
-                  <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
-                  {user.name}
-                  <span className="font-normal text-muted">· {roleById(user.roleId)?.label}</span>
-                </span>
-                <button type="button" onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-xs font-semibold hover:border-primary hover:text-primary" aria-expanded={switching}>
-                  สลับผู้ใช้
-                </button>
-                <button type="button" onClick={lockProgram} className="min-h-9 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-muted hover:border-danger/50 hover:text-danger">
-                  ล็อกหน้าจอ
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
-                <span className="rounded-md bg-bg px-2 py-0.5 font-semibold text-ink">ทะเบียน {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}</span>
-                <span className="rounded-md bg-ok-bg/70 px-2 py-0.5 font-semibold text-primary">Lab ถัดไป {counts.next ?? "…"}</span>
-                <span className="rounded-md bg-tick-bg px-2 py-0.5 font-semibold text-primary">Field ถัดไป {counts.nextField ?? "…"}</span>
-                <span className="hidden rounded-md bg-bg px-2 py-0.5 text-muted sm:inline">ใช้ออฟไลน์ได้</span>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setSwitching((open) => !open); setSwitchId(null); setSwitchPin(""); setSwitchError(""); }}
+                aria-expanded={switching}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                <ArrowLeftRight className="size-3.5" />
+                <span>สลับผู้ใช้</span>
+              </button>
+              <button
+                type="button"
+                onClick={lockProgram}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-emerald-50 hover:bg-white/20"
+              >
+                <Lock className="size-3.5" />
+                <span>ล็อกหน้าจอ</span>
+              </button>
             </div>
           </div>
           {switching ? (
-            <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border border-line bg-bg/60 p-3">
+            <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-white/20 bg-white/95 p-4 text-ink shadow-lg">
               <div className="flex flex-wrap justify-center gap-2">
                 {db.users.filter((item) => item.active).map((item) => (
                   <button
@@ -432,7 +505,7 @@ export function RightsDesk() {
                       setSwitchPin("");
                       setSwitchError("");
                     }}
-                    className={`min-h-10 rounded-lg border px-3 text-sm font-semibold ${item.id === user.id ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface hover:border-primary"}`}
+                    className={`min-h-10 rounded-xl border px-3 text-sm font-semibold ${item.id === user.id ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface hover:border-primary"}`}
                   >
                     {item.name}
                   </button>
@@ -442,45 +515,182 @@ export function RightsDesk() {
                 <form onSubmit={(event) => void confirmSwitch(event)} className="flex w-full max-w-xs flex-col gap-2">
                   <label className="block text-left">
                     <span className="mb-1.5 block text-sm font-semibold">รหัสของ {db.users.find((item) => item.id === switchId)?.name}</span>
-                    <input value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="off" className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-primary" />
+                    <input value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="off" className="min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-primary" />
                   </label>
                   {switchError ? <p className="text-sm text-danger">{switchError}</p> : null}
-                  <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg">ยืนยันสลับผู้ใช้</button>
+                  <button type="submit" className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-fg">ยืนยันสลับผู้ใช้</button>
                 </form>
+              ) : null}
+              {allows(user, ["rights.manage"]) ? (
+                <div className="flex w-full items-center justify-center border-t border-line pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenu("rights");
+                      setTrace(inspect(user, ["rights.manage"], "เปิดเมนูสิทธิ์ผู้ใช้งาน"));
+                      setNotice("");
+                      setSwitching(false);
+                      setSwitchId(null);
+                      setRightsOpen(false);
+                      setRightsPin("");
+                      setRightsError("");
+                    }}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold ${
+                      current === "rights"
+                        ? "border-primary bg-primary text-primary-fg"
+                        : "border-line bg-surface text-primary hover:border-primary"
+                    }`}
+                  >
+                    <Shield className="size-4" />
+                    <span>จัดการสิทธิ์ผู้ใช้งาน</span>
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}
         </div>
-        <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-1.5 px-4 pb-3 md:px-6">
-          {openMenus.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={current === item.id}
-              onClick={() => {
-                setMenu(item.id);
-                setTrace(inspect(user, item.requires, `เปิดเมนู${item.label}`));
-                setNotice("");
-                if (item.id === "rights") {
-                  setRightsOpen(false);
-                  setRightsPin("");
-                  setRightsError("");
-                }
-              }}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold ${current === item.id ? "bg-primary text-primary-fg shadow-[0_2px_8px_rgba(12,92,76,0.25)]" : "bg-bg/80 text-ink hover:bg-ok-bg/60 hover:text-primary"}`}
-            >
-              <span>{item.label}</span>
-              {item.id === "lab" && counts.duePress > 0 ? (
-                <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${current === item.id ? "bg-white/20 text-primary-fg" : "bg-danger-bg text-danger"}`}>
-                  {counts.duePress.toLocaleString("th-TH")}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </nav>
       </header>
+      <div className="mx-auto -mt-7 w-full max-w-6xl px-4 md:px-6">
+        <div className="grid w-full grid-cols-3 divide-x divide-line rounded-2xl border border-line/70 bg-surface py-3.5 text-center shadow-[0_8px_24px_rgba(12,92,76,0.12)]">
+          <div className="px-2">
+            <p className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
+              <FileText className="size-3.5" />
+              <span>ทะเบียน</span>
+            </p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-ink md:text-xl">
+              {counts.total === null ? "…" : counts.total.toLocaleString("th-TH")}
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
+              <FlaskConical className="size-3.5" />
+              <span>Lab ถัดไป</span>
+            </p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-ink md:text-xl">{counts.next ?? "…"}</p>
+          </div>
+          <div className="px-2">
+            <p className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
+              <MapPin className="size-3.5" />
+              <span>Field ถัดไป</span>
+            </p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-ink md:text-xl">{counts.nextField ?? "…"}</p>
+          </div>
+        </div>
+        <div className="mt-5">
+          <p className="mb-3 flex items-center gap-2 text-sm font-bold text-ink md:text-base">
+            <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
+            <span>เมนูหลัก</span>
+          </p>
+          <nav className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {topMenus.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={item.active}
+                onClick={() => {
+                  if (item.id === "registry") {
+                    const target = registryMenus.find((sub) => sub.id === lastRegistry) ?? registryMenus[0]!;
+                    setMenu(target.id);
+                    setLastRegistry(target.id);
+                    setTrace(inspect(user, target.requires, `เปิดเมนู${target.label}`));
+                    setNotice("");
+                    return;
+                  }
+                  if (item.id === "reports") {
+                    const target = reportMenus.find((sub) => sub.id === lastReport) ?? reportMenus[0]!;
+                    setMenu(target.id);
+                    setLastReport(target.id);
+                    setTrace(inspect(user, target.requires, `เปิดเมนู${target.label}`));
+                    setNotice("");
+                    return;
+                  }
+                  setMenu(item.id);
+                  setTrace(inspect(user, item.requires, `เปิดเมนู${item.label}`));
+                  setNotice("");
+                }}
+                className={`group flex min-h-14 items-center justify-between gap-1.5 rounded-2xl border px-2.5 py-2.5 text-left text-xs font-bold sm:gap-2 sm:px-4 sm:text-base ${
+                  item.active
+                    ? "border-primary bg-gradient-to-br from-primary to-[#0f705c] text-primary-fg shadow-[0_6px_16px_rgba(12,92,76,0.28)]"
+                    : "border-line bg-surface text-ink shadow-[0_2px_6px_rgba(28,25,21,0.05)] hover:border-primary/50 hover:text-primary"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+                  <span
+                    className={`grid size-7 shrink-0 place-items-center rounded-lg sm:size-9 sm:rounded-xl ${
+                      item.active ? "bg-white/15 text-white" : "bg-ok-bg/80 text-primary group-hover:bg-ok-bg"
+                    }`}
+                  >
+                    {menuIcon(item.id)}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.id === "registry" && allows(user, ["registry.lab"]) && counts.duePress > 0 ? (
+                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none sm:px-2 sm:text-xs ${item.active ? "bg-white/20 text-primary-fg" : "bg-danger-bg text-danger"}`}>
+                    {counts.duePress.toLocaleString("th-TH")}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </div>
       <div className={`mx-auto grid w-full max-w-6xl gap-4 px-4 py-4 md:px-6 md:py-6 ${current === "rights" && rightsOpen ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]" : ""}`}>
         <div className="flex min-w-0 flex-col gap-4">
+          {inRegistry && registryMenus.length > 0 ? (
+            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-line bg-surface p-2 shadow-[0_2px_8px_rgba(28,25,21,0.04)] sm:grid-cols-3">
+              {registryMenus.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  aria-pressed={current === sub.id}
+                  onClick={() => {
+                    setMenu(sub.id);
+                    setLastRegistry(sub.id);
+                    setTrace(inspect(user, sub.requires, `เปิดเมนู${sub.label}`));
+                    setNotice("");
+                  }}
+                  className={`flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold sm:text-sm ${
+                    current === sub.id
+                      ? "bg-primary text-primary-fg shadow-sm"
+                      : "bg-bg/70 text-ink hover:bg-ok-bg/60 hover:text-primary"
+                  }`}
+                >
+                  {menuIcon(sub.id)}
+                  <span>{sub.label}</span>
+                  {sub.id === "lab" && counts.duePress > 0 ? (
+                    <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${current === sub.id ? "bg-white/20 text-primary-fg" : "bg-danger-bg text-danger"}`}>
+                      {counts.duePress.toLocaleString("th-TH")}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {inReports && reportMenus.length > 0 ? (
+            <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-2 shadow-[0_2px_8px_rgba(28,25,21,0.04)]">
+              {reportMenus.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  aria-pressed={current === sub.id}
+                  onClick={() => {
+                    setMenu(sub.id);
+                    setLastReport(sub.id);
+                    setTrace(inspect(user, sub.requires, `เปิดเมนู${sub.label}`));
+                    setNotice("");
+                  }}
+                  className={`flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold sm:text-sm ${
+                    current === sub.id
+                      ? "bg-primary text-primary-fg shadow-sm"
+                      : "bg-bg/70 text-ink hover:bg-ok-bg/60 hover:text-primary"
+                  }`}
+                >
+                  {menuIcon(sub.id)}
+                  <span>{sub.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           {notice && current !== "rights" ? <p className="rounded-lg bg-tick-bg px-3 py-2 text-sm">{notice}</p> : null}
           {current === "rights" ? null : (
             <WorkPages
@@ -880,11 +1090,22 @@ function ShieldMark({ ok = false }: { ok?: boolean }) {
   );
 }
 
+function HeroMark() {
+  return (
+    <img
+      src="/rid-logo.webp"
+      alt="ตรากรมชลประทาน"
+      className="size-[4.5rem] shrink-0 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
+    />
+  );
+}
+
 function Mark() {
   return (
-    <svg viewBox="0 0 32 32" className="size-9 shrink-0" aria-hidden="true">
-      <rect width="32" height="32" rx="7" className="fill-primary" />
-      <path d="M7 23h18M9 23V15h3.5v8M14.2 23V11h3.6v12M19.5 23v-5H23v5" className="stroke-primary-fg" fill="none" strokeWidth="1.6" />
-    </svg>
+    <img
+      src="/rid-logo.webp"
+      alt="ตรากรมชลประทาน"
+      className="size-12 shrink-0 object-contain drop-shadow-sm"
+    />
   );
 }
